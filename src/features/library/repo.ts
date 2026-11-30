@@ -1,0 +1,76 @@
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
+import { describeError, ensureDeviceUser, firestore } from "@/lib/firebase/client";
+import type { LibraryAsset, LibrarySettings } from "./types";
+
+/** อ่าน/เขียนคลังของตกแต่งใน Firestore (กฎใน firestore.rules: ทุกคนอ่านได้ เขียนได้เฉพาะเครื่องของร้าน) */
+
+function toAsset(id: string, d: Record<string, unknown>): LibraryAsset {
+  return {
+    id,
+    type: d.type === "background" ? "background" : "sticker",
+    name: String(d.name ?? ""),
+    category: String(d.category ?? "ทั่วไป"),
+    src: String(d.src ?? ""),
+    w: Number(d.w ?? 0),
+    h: Number(d.h ?? 0),
+    mode: d.mode === "cover" ? "cover" : d.mode === "tile" ? "tile" : undefined,
+    tile: typeof d.tile === "number" ? d.tile : undefined,
+    asBoard: d.asBoard !== false,
+    asPaper: d.asPaper === true,
+    edge: (d.edge as LibraryAsset["edge"]) ?? "torn",
+    recommended: d.recommended === true,
+    active: d.active !== false,
+    order: Number(d.order ?? 0),
+    hash: typeof d.hash === "string" ? d.hash : undefined,
+    createdAt: (d.createdAt as Timestamp | undefined)?.toMillis?.() ?? 0,
+  };
+}
+
+const byOrder = (a: LibraryAsset, b: LibraryAsset) => a.order - b.order || a.createdAt - b.createdAt;
+
+/** ฟังคลังแบบ realtime · onlyActive = ฝั่งลูกค้า (เห็นเฉพาะที่เปิดใช้) */
+export function subscribeLibrary(onlyActive: boolean, onData: (list: LibraryAsset[]) => void, onError: (msg: string) => void): () => void {
+  const col = collection(firestore(), "library");
+  const q = onlyActive ? query(col, where("active", "==", true)) : col;
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => toAsset(d.id, d.data())).sort(byOrder)),
+    (e) => onError(describeError(e)),
+  );
+}
+
+export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): () => void {
+  return onSnapshot(
+    doc(firestore(), "publicConfig", "library"),
+    (snap) => {
+      const d = snap.data() ?? {};
+      onData({ disabledLayouts: Array.isArray(d.disabledLayouts) ? d.disabledLayouts.filter((x: unknown) => typeof x === "string") : [] });
+    },
+    () => onData({ disabledLayouts: [] }),
+  );
+}
+
+export async function setDisabledLayouts(ids: string[]): Promise<void> {
+  await setDoc(doc(firestore(), "publicConfig", "library"), { disabledLayouts: ids });
+}
+
+export type NewAsset = Omit<LibraryAsset, "id" | "createdAt">;
+
+export async function addAsset(a: NewAsset): Promise<string> {
+  const user = await ensureDeviceUser();
+  const ref = doc(collection(firestore(), "library"));
+  const data: Record<string, unknown> = { ...a, createdAt: serverTimestamp(), createdBy: user.uid };
+  Object.keys(data).forEach((k) => data[k] === undefined && delete data[k]);
+  await setDoc(ref, data);
+  return ref.id;
+}
+
+export async function updateAsset(id: string, patch: Partial<NewAsset>): Promise<void> {
+  const data: Record<string, unknown> = { ...patch };
+  Object.keys(data).forEach((k) => data[k] === undefined && delete data[k]);
+  await updateDoc(doc(firestore(), "library", id), data);
+}
+
+export const deleteAsset = (id: string) => deleteDoc(doc(firestore(), "library", id));
+
+export { describeError };

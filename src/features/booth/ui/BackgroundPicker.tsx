@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { LibraryAsset } from "@/features/library/types";
 import { BACKGROUNDS } from "../canvas/builtin";
 import s from "./panel.module.css";
 
@@ -32,8 +33,18 @@ function Swatch({ id }: { id: string }) {
   return <canvas ref={ref} style={{ width: 56, height: 56, display: "block", borderRadius: 12 }} aria-hidden="true" />;
 }
 
-/** เลือกพื้นหลังทั้งบอร์ด (ชุดตั้งต้น · แพ็กของร้านเพิ่มในส่วน C) */
-export function BackgroundPicker({ value, onPick, onClose }: { value: string; onPick: (id: string) => void; onClose: () => void }) {
+/** เลือกพื้นหลังทั้งบอร์ด: ของร้าน (ที่เปิด "ใช้เป็นพื้นหลังบอร์ด") ก่อน แล้วชุดตั้งต้น */
+export function BackgroundPicker({
+  value,
+  shop = [],
+  onPick,
+  onClose,
+}: {
+  value: string;
+  shop?: LibraryAsset[];
+  onPick: (id: string) => void;
+  onClose: () => void;
+}) {
   return (
     <section className={s.panel} aria-label="พื้นหลัง">
       <div className={s.head}>
@@ -43,6 +54,15 @@ export function BackgroundPicker({ value, onPick, onClose }: { value: string; on
         </button>
       </div>
       <div className={s.trayGrid}>
+        {shop.map((a) => (
+          <button key={a.id} type="button" className={s.tile} aria-pressed={`lib:${a.id}` === value} onClick={() => onPick(`lib:${a.id}`)}>
+            <span className={s.tileBox}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={a.src} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 12, display: "block" }} />
+            </span>
+            <span className={s.tileName}>{a.name}</span>
+          </button>
+        ))}
         {BACKGROUNDS.map((b) => (
           <button key={b.id} type="button" className={s.tile} aria-pressed={b.id === value} onClick={() => onPick(b.id)}>
             <span className={s.tileBox} data-on={b.id === value || undefined}>

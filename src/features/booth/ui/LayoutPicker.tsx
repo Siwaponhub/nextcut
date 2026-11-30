@@ -10,12 +10,15 @@ import f from "./flow.module.css";
 const NO_PHOTOS: PhotoMap = new Map();
 
 /** หน้าเลือกแบบจัดรูป (A1) · แบ่ง "ตัดแบ่งได้" กับ "ใบเดียว" */
-export function LayoutPicker({ value, onChange, onNext }: { value: string; onChange: (id: string) => void; onNext: () => void }) {
+export function LayoutPicker({ value, disabled = [], onChange, onNext }: { value: string; disabled?: string[]; onChange: (id: string) => void; onNext: () => void }) {
   const boards = useMemo(() => new Map(LAYOUTS.map((l) => [l.id, createBoard(l.id, "white")])), []);
+  // แบบที่ร้านปิดไว้ไม่แสดง (ถ้าปิดหมดทุกแบบ แสดงทั้งหมด กันหน้าว่าง)
+  const open = LAYOUTS.filter((l) => !disabled.includes(l.id));
+  const shown = open.length ? open : LAYOUTS;
   const groups = [
-    { title: "ตัดแบ่งได้ · แบ่งเพื่อนได้", items: LAYOUTS.filter((l) => l.group === "cut") },
-    { title: "ใบเดียว · ใส่กรอบได้", items: LAYOUTS.filter((l) => l.group === "single") },
-  ];
+    { title: "ตัดแบ่งได้ · แบ่งเพื่อนได้", items: shown.filter((l) => l.group === "cut") },
+    { title: "ใบเดียว · ใส่กรอบได้", items: shown.filter((l) => l.group === "single") },
+  ].filter((g) => g.items.length);
   const cap = photoCapacity(boards.get(value)!);
 
   return (

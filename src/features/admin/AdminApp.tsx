@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { checkDevice, describeError, registerDevice, setupShop, type DeviceStatus } from "@/features/access/repo";
+import { ImportPanel } from "./ImportPanel";
+import { LibraryPage } from "./LibraryPage";
 import { SessionsPage } from "./SessionsPage";
 import s from "./admin.module.css";
 
@@ -30,6 +32,15 @@ export default function AdminApp() {
     void check();
   }, [check]);
 
+  // ตอนพัฒนา: ดูหน้านำเข้าโดยไม่ต้องลงทะเบียนเครื่อง (/admin?preview=import) · การนำเข้าจริงยังต้องผ่านกฎ Firestore
+  if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("preview") === "import") {
+    return (
+      <div className={s.page}>
+        <ImportPanel type="sticker" existing={[]} onClose={() => window.history.back()} />
+      </div>
+    );
+  }
+
   if (!isFirebaseConfigured) {
     return (
       <main className={s.center}>
@@ -56,8 +67,26 @@ export default function AdminApp() {
   }
 
   if (status === "loading") return <main className={s.center}>กำลังตรวจเครื่อง…</main>;
-  if (status === "ready") return <SessionsPage onLockedOut={() => setStatus("needs-passcode")} />;
+  if (status === "ready") return <AdminShell onLockedOut={() => setStatus("needs-passcode")} />;
   return <PasscodeForm setup={status === "needs-setup"} onDone={() => setStatus("ready")} />;
+}
+
+/** หลังร้านหลังกรอกรหัสแล้ว: แท็บ session ลูกค้า / คลังของแต่ง */
+function AdminShell({ onLockedOut }: { onLockedOut: () => void }) {
+  const [tab, setTab] = useState<"sessions" | "library">("sessions");
+  return (
+    <>
+      <nav className={s.adminNav} aria-label="เมนูหลังร้าน">
+        <button type="button" aria-pressed={tab === "sessions"} onClick={() => setTab("sessions")}>
+          Session ลูกค้า
+        </button>
+        <button type="button" aria-pressed={tab === "library"} onClick={() => setTab("library")}>
+          คลังของแต่ง
+        </button>
+      </nav>
+      {tab === "sessions" ? <SessionsPage onLockedOut={onLockedOut} /> : <LibraryPage />}
+    </>
+  );
 }
 
 /** ตั้งรหัสร้านครั้งแรก หรือกรอกรหัสร้านเพื่อลงทะเบียนเครื่องนี้ */

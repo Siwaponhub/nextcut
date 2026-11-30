@@ -135,6 +135,34 @@ service cloud.firestore {
             && request.resource.data.closedAt == request.time);
     }
 
+    // ---------- คลังของตกแต่งของร้าน (สติ๊กเกอร์ / พื้นหลัง) ----------
+    // ทุกคนอ่านได้ (แอปลูกค้า) · เขียนได้เฉพาะเครื่องของร้าน · รูปเป็น data URL ไม่เกิน ~900 KB ต่อชิ้น
+    function validAsset(d) {
+      return d.type in ['sticker', 'background']
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.category is string && d.category.size() > 0 && d.category.size() <= 30
+        && d.src is string && d.src.size() < 900000
+        && (d.src.matches('^data:image/(png|webp|jpeg);base64,.*') || d.src.matches('^https://.*'))
+        && d.w is number && d.h is number
+        && d.active is bool && d.recommended is bool && d.order is number;
+    }
+
+    match /library/{id} {
+      allow read: if true;
+      allow create: if isStaff() && validAsset(request.resource.data) && request.resource.data.createdAt == request.time;
+      allow update: if isStaff() && validAsset(request.resource.data);
+      allow delete: if isStaff();
+    }
+
+    // ค่าตั้งของคลังที่ลูกค้าอ่านได้ (แบบจัดรูปที่ปิดไว้)
+    match /publicConfig/library {
+      allow get: if true;
+      allow write: if isStaff()
+        && request.resource.data.keys().hasOnly(['disabledLayouts'])
+        && request.resource.data.disabledLayouts is list
+        && request.resource.data.disabledLayouts.size() <= 40;
+    }
+
     match /presets/{id} {
       allow read: if true;
       allow create, update: if validPreset(request.resource.data);

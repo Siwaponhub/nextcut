@@ -6,7 +6,7 @@ import { readFonts, useFontsReady } from "../canvas/BoardCanvas";
 import type { Item } from "../model/types";
 
 /** รูปย่อของชิ้น (ไม่หมุน ไม่สเกล ให้จำได้ง่าย) */
-export function ItemThumb({ item, photos, size }: { item: Item; photos: PhotoMap; size: number }) {
+export function ItemThumb({ item, photos, size, revision = 0 }: { item: Item; photos: PhotoMap; size: number; revision?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fonts = useFontsReady(ref);
   useEffect(() => {
@@ -21,6 +21,6 @@ export function ItemThumb({ item, photos, size }: { item: Item; photos: PhotoMap
     ctx.clearRect(0, 0, size, size);
     const fit = (size * 0.86) / Math.max(item.w, item.h);
     drawItem(ctx, { ...item, x: size / 2, y: size / 2, s: fit, rot: 0 } as Item, { pxPerUnit: dpr * fit, photos, fonts: readFonts(c), guides: false });
-  }, [item, photos, size, fonts]);
+  }, [item, photos, size, fonts, revision]);
   return <canvas ref={ref} style={{ width: size, height: size, display: "block" }} aria-hidden="true" />;
 }

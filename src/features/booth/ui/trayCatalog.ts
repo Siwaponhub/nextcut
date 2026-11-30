@@ -1,4 +1,5 @@
 import { BACKGROUNDS, STICKERS } from "../canvas/builtin";
+import type { LibraryAsset } from "@/features/library/types";
 import type { Item, ItemKind } from "../model/types";
 
 /** ของในถาด: ชื่อ + ค่าตั้งต้นของชิ้นที่จะสร้าง (ชุดตั้งต้นในแอป · แพ็กของร้านจะเพิ่มทีหลังในส่วน C) */
@@ -31,7 +32,13 @@ const PAPERS: TrayEntry[] = BACKGROUNDS.filter((b) => b.id !== "white").map((b) 
   init: { kind: "paper", bgId: b.id, edge: "torn" },
 }));
 
-export const TRAY_TABS: { id: string; name: string; entries: TrayEntry[] }[] = [
+export interface TrayTab {
+  id: string;
+  name: string;
+  entries: TrayEntry[];
+}
+
+export const TRAY_TABS: TrayTab[] = [
   { id: "rec", name: "แนะนำ", entries: [...FRAMES, sticker("star"), sticker("heart"), TEXTS[0], TEXTS[2], sticker("flower"), TEXTS[3]] },
   { id: "frame", name: "กรอบรูป", entries: FRAMES },
   { id: "text", name: "ข้อความ", entries: TEXTS },
@@ -39,8 +46,38 @@ export const TRAY_TABS: { id: string; name: string; entries: TrayEntry[] }[] = [
   { id: "paper", name: "กระดาษลาย", entries: PAPERS },
 ];
 
-const ALL = new Map(TRAY_TABS.flatMap((t) => t.entries).map((e) => [e.key, e]));
-export const trayEntry = (key: string) => ALL.get(key);
+/** ขนาดฐานของสติ๊กเกอร์จากร้าน ตามสัดส่วนภาพ (ด้านยาว 48 หน่วย) */
+function libSize(a: LibraryAsset): { w: number; h: number } {
+  const r = a.w && a.h ? a.w / a.h : 1;
+  return r >= 1 ? { w: 48, h: 48 / r } : { w: 48 * r, h: 48 };
+}
+
+export const libStickerEntry = (a: LibraryAsset): TrayEntry => ({
+  key: `lib:${a.id}`,
+  name: a.name,
+  init: { kind: "sticker", assetId: `lib:${a.id}`, ...libSize(a) },
+});
+
+/**
+ * ถาดรวมของตกแต่งของร้าน: แนะนำ (ของร้านที่ตั้งเป็นแนะนำก่อน) → หมวดของร้าน → หมวดชุดตั้งต้น
+ * กระดาษลายของร้าน (ที่เปิด "ใช้เป็นกระดาษแปะ") อยู่ในหมวดกระดาษลาย
+ */
+export function buildTrayTabs(lib: LibraryAsset[]): TrayTab[] {
+  const stickers = lib.filter((a) => a.type === "sticker");
+  const papers = lib.filter((a) => a.type === "background" && a.asPaper && a.mode !== "cover");
+  const cats = [...new Set(stickers.map((a) => a.category))];
+  const shopTabs: TrayTab[] = cats.map((c) => ({ id: `cat:${c}`, name: c, entries: stickers.filter((a) => a.category === c).map(libStickerEntry) }));
+  const rec = [...stickers.filter((a) => a.recommended).map(libStickerEntry), ...TRAY_TABS[0].entries];
+  const paperTab = TRAY_TABS.find((t) => t.id === "paper")!;
+  const shopPapers = papers.map((a) => ({ key: `paper:lib:${a.id}`, name: a.name, init: { kind: "paper" as const, bgId: `lib:${a.id}`, edge: a.edge ?? "torn" } }));
+  return [
+    { ...TRAY_TABS[0], entries: rec },
+    ...shopTabs,
+    ...TRAY_TABS.slice(1).map((t) => (t.id === "paper" ? { ...paperTab, entries: [...shopPapers, ...paperTab.entries] } : t)),
+  ];
+}
+
+export const entryIndex = (tabs: TrayTab[]) => new Map(tabs.flatMap((t) => t.entries).map((e) => [e.key, e]));
 
 // ---------- ใช้ล่าสุด (จำในเครื่องนี้) ----------
 
@@ -50,7 +87,7 @@ export const RECENT_MAX = 6;
 export function readRecent(): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((k) => typeof k === "string" && ALL.has(k)).slice(0, RECENT_MAX) : [];
+    return Array.isArray(v) ? v.filter((k) => typeof k === "string").slice(0, RECENT_MAX) : [];
   } catch {
     return [];
   }

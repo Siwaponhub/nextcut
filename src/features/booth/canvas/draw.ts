@@ -1,6 +1,8 @@
 import { boardSize, frameCells } from "../model/board";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
+import { libId } from "@/features/library/types";
 import { getBackground, getSticker } from "./builtin";
+import { libraryAsset, type LoadedAsset } from "./library";
 import { edgePoints } from "./paperEdge";
 
 /** รูปที่โหลดแล้ว (id → รูป) */
@@ -29,6 +31,8 @@ const patternCache = new Map<string, CanvasPattern>();
 
 /** ลายแบบปู (สร้างชิ้นลายที่ความละเอียดตรงกับจอ แล้วย่อกลับด้วย setTransform ให้คม) */
 export function patternFor(ctx: CanvasRenderingContext2D, id: string, pxPerUnit: number): CanvasPattern | string {
+  const lib = libId(id) ? libraryAsset(libId(id)!) : undefined;
+  if (lib) return libraryPattern(ctx, lib, pxPerUnit);
   const bg = getBackground(id);
   const key = `${bg.id}@${pxPerUnit.toFixed(3)}`;
   const hit = patternCache.get(key);
@@ -47,6 +51,28 @@ export function patternFor(ctx: CanvasRenderingContext2D, id: string, pxPerUnit:
   if (patternCache.size > 64) patternCache.clear();
   patternCache.set(key, p);
   return p;
+}
+
+/** ลายจากรูปของร้าน: ปูด้วยขนาดลายที่ตั้งไว้ (หน่วยบอร์ด) · แบบเต็มบอร์ดใช้เป็นลายผืนใหญ่ */
+function libraryPattern(ctx: CanvasRenderingContext2D, lib: LoadedAsset, pxPerUnit: number): CanvasPattern | string {
+  const key = `lib:${lib.asset.id}:${lib.asset.src.length}:${lib.asset.tile ?? 0}@${pxPerUnit.toFixed(3)}`;
+  const hit = patternCache.get(key);
+  if (hit) return hit;
+  const units = lib.asset.mode === "cover" ? 300 : (lib.asset.tile ?? 60);
+  const p = ctx.createPattern(lib.img, "repeat");
+  if (!p) return "#FFF4E3";
+  p.setTransform(new DOMMatrix().scale(units / lib.img.naturalWidth));
+  if (patternCache.size > 64) patternCache.clear();
+  patternCache.set(key, p);
+  return p;
+}
+
+/** พื้นหลังทั้งบอร์ดแบบเต็มบอร์ด (cover): ครอบตัดให้เต็มบอร์ด */
+function drawCoverBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
+  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * k;
+  const dh = img.naturalHeight * k;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
 // ---------- รูปในช่อง ----------
@@ -126,6 +152,15 @@ function drawFrame(ctx: CanvasRenderingContext2D, it: FrameItem, o: DrawOptions)
 }
 
 function drawSticker(ctx: CanvasRenderingContext2D, it: Item & { kind: "sticker" }, o: DrawOptions) {
+  const lid = libId(it.assetId);
+  if (lid) {
+    const lib = libraryAsset(lid);
+    if (!lib) return;
+    shadow(ctx, o, 3, 1.5, 0.22);
+    ctx.drawImage(lib.img, -it.w / 2, -it.h / 2, it.w, it.h);
+    noShadow(ctx);
+    return;
+  }
   const st = getSticker(it.assetId);
   const k = Math.min(it.w, it.h) / 100;
   ctx.save();
@@ -285,8 +320,12 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
   ctx.beginPath();
   ctx.rect(0, 0, w, h);
   ctx.clip();
-  ctx.fillStyle = patternFor(ctx, board.background, o.pxPerUnit);
-  ctx.fillRect(0, 0, w, h);
+  const bgLib = libId(board.background) ? libraryAsset(libId(board.background)!) : undefined;
+  if (bgLib?.asset.mode === "cover") drawCoverBackground(ctx, bgLib.img, w, h);
+  else {
+    ctx.fillStyle = patternFor(ctx, board.background, o.pxPerUnit);
+    ctx.fillRect(0, 0, w, h);
+  }
   board.slots.forEach((s) => drawSlot(ctx, s, o));
   board.texts.forEach((t) => drawTextSlot(ctx, t, o));
   board.items.forEach((it) => drawItem(ctx, it, o));

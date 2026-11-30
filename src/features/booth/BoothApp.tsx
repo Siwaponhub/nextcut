@@ -39,7 +39,10 @@ import { PhotoStep } from "./ui/PhotoStep";
 import { Showcase } from "./ui/Showcase";
 import { SlotPanel } from "./ui/SlotPanel";
 import { Tray } from "./ui/Tray";
-import { pushRecent, readRecent, type TrayEntry } from "./ui/trayCatalog";
+import { buildTrayTabs, pushRecent, readRecent, type TrayEntry } from "./ui/trayCatalog";
+import { useLibrary } from "@/features/library/useLibrary";
+import { libId } from "@/features/library/types";
+import { libraryAsset } from "./canvas/library";
 import { useBoothSession } from "./session";
 import s from "./booth.module.css";
 
@@ -92,6 +95,9 @@ export default function BoothApp() {
   const [loading, setLoading] = useState(false);
   const [restored, setRestored] = useState(false);
   const storageKey = session.storageKey;
+  // คลังของตกแต่งของร้าน (Firestore) · ไม่ใช้ตอนพัฒนาแบบ session ปลอม ถ้าไม่มี Firebase
+  const library = useLibrary();
+  const trayTabs = useMemo(() => buildTrayTabs(library.assets), [library.assets]);
 
   // ---------- เปิดงานเดิม / บันทึกอัตโนมัติ ----------
   useEffect(() => {
@@ -216,7 +222,12 @@ export default function BoothApp() {
   const selected = board.items.find((it) => it.id === selectedId) ?? null;
   const selectedSlot = selected ? null : board.slots.find((sl) => sl.id === selectedId) ?? null;
   const slotIndex = selectedSlot ? board.slots.indexOf(selectedSlot) + 1 : 0;
-  const names = useMemo(() => itemNames(board, (id) => getSticker(id).name), [board]);
+  const names = useMemo(
+    () => itemNames(board, (id) => (libId(id) ? libraryAsset(libId(id)!)?.asset.name ?? "สติ๊กเกอร์" : getSticker(id).name)),
+    // revision: ชื่อของร้านพร้อมหลังโหลดคลัง
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [board, library.revision],
+  );
   const crossing = !!selected && board.locked && crossesCut(selected, board.cuts);
   const selectionName = selected ? names.get(selected.id) ?? "" : selectedSlot ? `ช่อง ${slotIndex}` : "";
   const filled =
@@ -320,7 +331,7 @@ export default function BoothApp() {
   if (step === "layout") {
     return (
       <main className={s.page}>
-        <LayoutPicker value={layoutId} onChange={setLayoutId} onNext={() => setStep("photos")} />
+        <LayoutPicker value={layoutId} disabled={library.settings.disabledLayouts} onChange={setLayoutId} onNext={() => setStep("photos")} />
         {closingDialog}
       </main>
     );
@@ -409,9 +420,16 @@ export default function BoothApp() {
   if (effectivePanel === "layers") {
     side = <LayersPanel items={board.items} names={names} photos={photos} selectedId={selectedId} onSelect={(id) => select(id)} onClose={() => setPanel("none")} />;
   } else if (effectivePanel === "tray") {
-    side = <Tray recent={recent} onPick={onTrayPick} onClose={wide ? undefined : () => setPanel("none")} />;
+    side = <Tray tabs={trayTabs} recent={recent} revision={library.revision} onPick={onTrayPick} onClose={wide ? undefined : () => setPanel("none")} />;
   } else if (effectivePanel === "bg") {
-    side = <BackgroundPicker value={board.background} onPick={(id) => change((b) => ({ ...b, background: id }))} onClose={() => setPanel("none")} />;
+    side = (
+      <BackgroundPicker
+        value={board.background}
+        shop={library.assets.filter((a) => a.type === "background" && a.asBoard)}
+        onPick={(id) => change((b) => ({ ...b, background: id }))}
+        onClose={() => setPanel("none")}
+      />
+    );
   } else if (selectedSlot) {
     side = (
       <SlotPanel
@@ -528,6 +546,7 @@ export default function BoothApp() {
           selectedId={selected?.id ?? selectedSlot?.id ?? null}
           selectedName={selectionName}
           selectedWarn={crossing}
+          revision={library.revision}
           onTap={onBoardTap}
         />
       </section>

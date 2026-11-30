@@ -42,6 +42,7 @@ export function BoardCanvas({
   selectedId = null,
   selectedName = "",
   selectedWarn = false,
+  revision = 0,
   onTap,
 }: {
   board: Board;
@@ -53,6 +54,8 @@ export function BoardCanvas({
   selectedName?: string;
   /** ทับเส้นตัด: วาดเป็นสีแดง */
   selectedWarn?: boolean;
+  /** เปลี่ยนเมื่อภาพของคลังร้านโหลดเสร็จ (วาดใหม่) */
+  revision?: number;
   onTap?: (p: Point) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -94,7 +97,7 @@ export function BoardCanvas({
       selection: selectedId ? { id: selectedId, name: selectedName, warn: selectedWarn, cssPx: 1 / unitPx } : undefined,
     };
     drawBoard(ctx, board, opts);
-  }, [board, photos, guides, selectedId, selectedName, selectedWarn, unitPx, size.w, size.h, fontsReady]);
+  }, [board, photos, guides, selectedId, selectedName, selectedWarn, unitPx, size.w, size.h, fontsReady, revision]);
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!e.isPrimary) return;
