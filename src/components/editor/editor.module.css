@@ -611,3 +611,95 @@
   place-items: center;
   color: var(--fg-2);
 }
+
+/* ปุ่มย่อ/แสดงแผงเครื่องมือ */
+.panelToggle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: -6px 0 -4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.panelToggle:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.panelToggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.panelCollapsed {
+  flex: 0 0 auto;
+  overflow: hidden;
+  padding-top: 8px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+.panelCollapsed .panelToggle {
+  margin: 0;
+  min-height: var(--h);
+}
+@media (min-width: 1000px), (orientation: landscape) and (min-width: 700px) {
+  .panelCollapsed {
+    flex: 0 0 auto;
+    width: calc(var(--h) + 16px);
+    padding-inline: 8px;
+  }
+  .panelCollapsed .panelToggle span {
+    display: none;
+  }
+}
+
+/* ดูตัวอย่างเต็มจอ */
+.preview {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+.previewBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px var(--pad);
+  font-size: var(--fs-s);
+  color: var(--fg-2);
+}
+.previewBar span {
+  flex: 1;
+  min-width: 0;
+}
+.previewBox {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.previewSheet {
+  flex: 0 0 auto;
+  display: block;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 18px 40px var(--shadow);
+}
+.previewFoot {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  padding: 8px 8px 14px;
+}
+.previewFoot > div {
+  border: 1px solid var(--line);
+}

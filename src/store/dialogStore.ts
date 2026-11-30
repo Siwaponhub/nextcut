@@ -8,6 +8,9 @@ export type EditorDialog =
   | { kind: "applyTemplate"; templateId: string }
   | { kind: "saveTemplate" }
   | { kind: "deletePage" }
+  | { kind: "clearPage" }
+  | { kind: "startOver" }
+  | { kind: "preview" }
   | { kind: "export"; format: ExportFormat };
 
 interface DialogState {

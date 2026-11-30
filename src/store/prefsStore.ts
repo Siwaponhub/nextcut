@@ -6,7 +6,10 @@ import type { LayoutSettings, Unit } from "@/types";
 interface PrefsState extends LayoutSettings {
   unit: Unit;
   cutLines: boolean;
+  /** ย่อแผงเครื่องมือไว้ ให้เห็นแผ่นกระดาษใหญ่ขึ้น */
+  panelCollapsed: boolean;
   setUnit: (unit: Unit) => void;
+  setPanelCollapsed: (on: boolean) => void;
   setMargin: (mm: number) => void;
   setGap: (mm: number) => void;
   setCutLines: (on: boolean) => void;
@@ -19,6 +22,9 @@ export const usePrefs = create<PrefsState>()(
       marginMm: 3,
       gapMm: 2,
       cutLines: true,
+      panelCollapsed: false,
+      /** ย่อ/แสดงแผงเครื่องมือ */
+      setPanelCollapsed: (panelCollapsed) => set({ panelCollapsed }),
       /** เปลี่ยนหน่วยที่แสดง (ค่าภายในยังเป็น mm) */
       setUnit: (unit) => set({ unit }),
       /** ตั้งขอบปลอดภัยของกระดาษ */

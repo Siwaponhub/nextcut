@@ -3,6 +3,7 @@ import type { Frame, ImageInfo, LayoutSettings, Orientation, Page, PaperSize, Pr
 import { HISTORY_LIMIT } from "@/lib/constants";
 import {
   arrangePage,
+  clonePage,
   createPage,
   createPageLike,
   duplicateFrame,
@@ -50,6 +51,9 @@ interface EditorState {
   goToPage: (index: number) => void;
   addPage: () => void;
   deletePage: () => void;
+  duplicatePage: () => void;
+  clearPage: () => void;
+  startOver: () => void;
   setOrientation: (o: Orientation) => void;
   setPaper: (paper: PaperSize, orientation?: Orientation) => void;
   setBackground: (color: string) => void;
@@ -171,6 +175,36 @@ export const useEditor = create<EditorState>()((set, get) => {
         pages: s.pages.filter((_, i) => i !== s.pageIndex),
         pageIndex: Math.max(0, s.pageIndex - 1),
         selectedId: null,
+      }));
+    },
+
+    /** ทำซ้ำแผ่นปัจจุบัน (เหมือนเดิมทุกอย่างรวมรูป) ไว้ต่อท้าย แล้วไปที่แผ่นใหม่ */
+    duplicatePage: () => {
+      record();
+      set((s) => {
+        const pages = s.pages.slice();
+        pages.splice(s.pageIndex + 1, 0, clonePage(s.pages[s.pageIndex]));
+        return { pages, pageIndex: s.pageIndex + 1, selectedId: null, framePanel: "main" };
+      });
+    },
+
+    /** ล้างทั้งแผ่น: เอากรอบและรูปออกทั้งหมด คงขนาดกระดาษ แนว และสีพื้นหลังไว้ */
+    clearPage: () => {
+      if (!get().pages[get().pageIndex].frames.length) return;
+      record();
+      editPage((p) => ({ ...p, frames: [] }));
+      set({ selectedId: null, framePanel: "main" });
+    },
+
+    /** เริ่มงานใหม่: เหลือแผ่นว่างแผ่นเดียว ขนาด/แนว/พื้นหลังเดียวกับแผ่นที่เปิดอยู่ แล้วกลับไปขั้นเลือกแบบ */
+    startOver: () => {
+      record();
+      set((s) => ({
+        pages: [createPageLike(s.pages[s.pageIndex], true)],
+        pageIndex: 0,
+        step: "layout",
+        selectedId: null,
+        framePanel: "main",
       }));
     },
 

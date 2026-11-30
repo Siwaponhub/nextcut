@@ -5,6 +5,7 @@ import type { Step } from "@/types";
 import { formatSize } from "@/lib/units";
 import { sheetSize } from "@/lib/constants";
 import { useTheme } from "@/hooks/useTheme";
+import { useDialog } from "@/store/dialogStore";
 import { selectCurrentPage, useEditor } from "@/store/editorStore";
 import { usePrefs } from "@/store/prefsStore";
 import { toast } from "@/store/toastStore";
@@ -72,6 +73,7 @@ export function TopBar() {
   const pageCount = useEditor((st) => st.pages.length);
   const canUndo = useEditor((st) => st.history.length > 0);
   const undo = useEditor((st) => st.undo);
+  const openDialog = useDialog((d) => d.open);
   const { dark, setTheme } = useTheme();
   const size = sheetSize(page);
 
@@ -88,6 +90,7 @@ export function TopBar() {
       </div>
       <StepBar />
       <IconButton icon="undo" label="ย้อนกลับ" disabled={!canUndo} onClick={() => undo() && toast("ย้อนกลับแล้ว")} />
+      <IconButton icon="eye" label="ดูตัวอย่างเต็มจอ" onClick={() => openDialog({ kind: "preview" })} />
       <IconButton
         icon={dark ? "sun" : "moon"}
         label={dark ? "เปลี่ยนเป็นธีมสว่าง" : "เปลี่ยนเป็นธีมมืด"}

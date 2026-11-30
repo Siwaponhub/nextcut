@@ -4,14 +4,25 @@ import { useEffect } from "react";
 import { useProjectPersistence } from "@/hooks/useProjectPersistence";
 import { useCatalog } from "@/store/catalogStore";
 import { useDialog } from "@/store/dialogStore";
+import { MQ_SIDE, useMediaQuery } from "@/hooks/useMediaQuery";
 import { selectCurrentPage, selectSelectedFrame, useEditor } from "@/store/editorStore";
+import { usePrefs } from "@/store/prefsStore";
+import { Icon } from "../ui/Icon";
 import { ToastHost } from "../ui/Feedback";
 import { ExportDialog } from "./dialogs/ExportDialog";
-import { ApplyTemplateDialog, DeletePageDialog, SaveTemplateDialog, SheetSettingsDialog } from "./dialogs/SheetDialogs";
+import {
+  ApplyTemplateDialog,
+  ClearPageDialog,
+  DeletePageDialog,
+  SaveTemplateDialog,
+  SheetSettingsDialog,
+  StartOverDialog,
+} from "./dialogs/SheetDialogs";
 import { ExportPanel } from "./panels/ExportPanel";
 import { FrameActionsPanel, SizeShapePanel } from "./panels/FramePanels";
 import { LayoutPanel } from "./panels/LayoutPanel";
 import { PhotoAdjustPanel, PhotoHomePanel } from "./panels/PhotoPanels";
+import { PreviewOverlay } from "./PreviewOverlay";
 import { SheetStage } from "./SheetStage";
 import { TopBar } from "./TopBar";
 import s from "./editor.module.css";
@@ -28,6 +39,32 @@ function ToolPanel() {
   return <LayoutPanel />;
 }
 
+/** แผงเครื่องมือที่ย่อได้ (จำสถานะไว้ในเครื่อง) ย่อแล้วแผ่นกระดาษขยายเต็มพื้นที่ */
+function ToolDock() {
+  const collapsed = usePrefs((p) => p.panelCollapsed);
+  const setCollapsed = usePrefs((p) => p.setPanelCollapsed);
+  const side = useMediaQuery(MQ_SIDE);
+  const icon = side ? (collapsed ? "chev-l" : "chev-r") : collapsed ? "chev-u" : "chev-d";
+  const label = collapsed ? "แสดงเครื่องมือ" : "ย่อเครื่องมือ";
+
+  return (
+    <aside className={[s.panel, collapsed && s.panelCollapsed].filter(Boolean).join(" ")} aria-label="เครื่องมือ">
+      <button
+        type="button"
+        className={s.panelToggle}
+        aria-expanded={!collapsed}
+        aria-label={label}
+        title={label}
+        onClick={() => setCollapsed(!collapsed)}
+      >
+        <Icon name={icon} />
+        <span>{label}</span>
+      </button>
+      {!collapsed && <ToolPanel />}
+    </aside>
+  );
+}
+
 /** แสดงหน้าต่างโต้ตอบที่เปิดอยู่ */
 function DialogHost() {
   const dialog = useDialog((d) => d.dialog);
@@ -41,6 +78,12 @@ function DialogHost() {
       return <SaveTemplateDialog />;
     case "deletePage":
       return <DeletePageDialog />;
+    case "clearPage":
+      return <ClearPageDialog />;
+    case "startOver":
+      return <StartOverDialog />;
+    case "preview":
+      return <PreviewOverlay />;
     case "export":
       return <ExportDialog format={dialog.format} />;
   }
@@ -81,9 +124,7 @@ export default function EditorApp() {
       <TopBar />
       <div className={s.main}>
         <SheetStage />
-        <aside className={s.panel} aria-label="เครื่องมือ">
-          <ToolPanel />
-        </aside>
+        <ToolDock />
       </div>
       <DialogHost />
       <ToastHost />

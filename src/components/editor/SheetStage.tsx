@@ -14,13 +14,14 @@ import { IconButton } from "../ui/Button";
 import { SheetCanvas } from "./SheetCanvas";
 import s from "./sheet.module.css";
 
-/** ปุ่มเลื่อนแผ่นก่อน/ถัดไป และเพิ่มแผ่น (เพิ่มได้เฉพาะขั้นเลือกแบบ) */
+/** ปุ่มเลื่อนแผ่นก่อน/ถัดไป, เพิ่มแผ่น (เฉพาะขั้นเลือกแบบ) และทำซ้ำแผ่น (ขั้นเลือกแบบและใส่รูป) */
 function PageNav() {
   const pageIndex = useEditor((st) => st.pageIndex);
   const count = useEditor((st) => st.pages.length);
   const step = useEditor((st) => st.step);
   const goToPage = useEditor((st) => st.goToPage);
   const addPage = useEditor((st) => st.addPage);
+  const duplicatePage = useEditor((st) => st.duplicatePage);
 
   return (
     <div className={s.pager}>
@@ -36,6 +37,16 @@ function PageNav() {
           onClick={() => {
             addPage();
             toast(`เพิ่มแผ่นที่ ${pageIndex + 2} แล้ว`);
+          }}
+        />
+      )}
+      {step !== "export" && (
+        <IconButton
+          icon="copy-plus"
+          label="ทำซ้ำแผ่นนี้"
+          onClick={() => {
+            duplicatePage();
+            toast(`ทำซ้ำเป็นแผ่นที่ ${pageIndex + 2} แล้ว`);
           }}
         />
       )}

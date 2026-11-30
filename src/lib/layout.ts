@@ -50,6 +50,11 @@ export function createPageLike(like: Page, keepBackground = false): Page {
   return createPage(like.orientation, keepBackground ? like.background : "#FFFFFF", like.paper);
 }
 
+/** คัดลอกแผ่นทั้งแผ่น (กรอบ รูป การครอป ขนาดกระดาษ แนว พื้นหลัง) โดยให้ id ใหม่ทั้งแผ่นและทุกกรอบ */
+export function clonePage(page: Page): Page {
+  return { ...page, id: createId("pg_"), frames: page.frames.map((f) => ({ ...f, id: createId("fr_") })) };
+}
+
 /** สร้างกรอบใหม่ที่ตำแหน่ง x,y (ถ้ามีกรอบต้นทาง คัดลอกรูปและการครอปมาด้วย) */
 export function createFrame(spec: PlaceItem, xMm: number, yMm: number): Frame {
   const src = spec.source;

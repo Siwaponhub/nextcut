@@ -192,8 +192,87 @@ export function SheetSettingsDialog() {
         >
           บันทึกเป็นเทมเพลต
         </Button>
+        <Button
+          icon="copy-plus"
+          onClick={() => {
+            editor.duplicatePage();
+            close();
+            toast(`ทำซ้ำเป็นแผ่นที่ ${pageIndex + 2} แล้ว`);
+          }}
+        >
+          ทำซ้ำแผ่นนี้
+        </Button>
+        <Button icon="eraser" disabled={!page.frames.length} onClick={() => open({ kind: "clearPage" })}>
+          ล้างทั้งแผ่น
+        </Button>
+        <Button icon="restart" onClick={() => open({ kind: "startOver" })}>
+          เริ่มงานใหม่
+        </Button>
         <Button icon="trash" variant="danger" disabled={pageCount < 2} onClick={() => open({ kind: "deletePage" })}>
           ลบแผ่นนี้
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** ยืนยันการล้างทั้งแผ่น: เอากรอบและรูปออก คงขนาดกระดาษ แนว และพื้นหลังไว้ (กดย้อนกลับได้) */
+export function ClearPageDialog() {
+  const close = useDialog((d) => d.close);
+  const pageIndex = useEditor((st) => st.pageIndex);
+  const page = useEditor(selectCurrentPage);
+  const clearPage = useEditor((st) => st.clearPage);
+  const photos = page.frames.filter((f) => f.imageId).length;
+  return (
+    <Dialog
+      title={`ล้างแผ่นที่ ${pageIndex + 1}?`}
+      subtitle={`กรอบ ${page.frames.length} กรอบ${photos ? ` และรูป ${photos} รูป` : ""}จะหายไป กดย้อนกลับได้`}
+      onClose={close}
+    >
+      <p className={s.text}>ขนาดกระดาษ แนว และสีพื้นหลังยังเหมือนเดิม เทมเพลตที่บันทึกไว้ไม่ถูกลบ</p>
+      <div className={s.row}>
+        <Button onClick={close}>ยกเลิก</Button>
+        <Button
+          variant="danger"
+          icon="eraser"
+          onClick={() => {
+            clearPage();
+            close();
+            toast("ล้างแผ่นแล้ว · กดย้อนกลับได้");
+          }}
+        >
+          ล้างทั้งแผ่น
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** ยืนยันการเริ่มงานใหม่: ล้างทุกแผ่นให้เหลือแผ่นว่างแผ่นเดียว (กดย้อนกลับได้) */
+export function StartOverDialog() {
+  const close = useDialog((d) => d.close);
+  const pages = useEditor((st) => st.pages);
+  const startOver = useEditor((st) => st.startOver);
+  const frames = pages.reduce((n, p) => n + p.frames.length, 0);
+  return (
+    <Dialog
+      title="เริ่มงานใหม่?"
+      subtitle={`ทุกแผ่น (${pages.length} แผ่น · ${frames} กรอบ) จะถูกล้าง เหลือแผ่นว่าง 1 แผ่น กดย้อนกลับได้`}
+      onClose={close}
+    >
+      <p className={s.text}>แผ่นใหม่ใช้ขนาดกระดาษ แนว และสีพื้นหลังเดียวกับแผ่นที่เปิดอยู่ เทมเพลตที่บันทึกไว้ไม่ถูกลบ</p>
+      <div className={s.row}>
+        <Button onClick={close}>ยกเลิก</Button>
+        <Button
+          variant="danger"
+          icon="restart"
+          onClick={() => {
+            startOver();
+            close();
+            toast("เริ่มงานใหม่แล้ว · กดย้อนกลับได้");
+          }}
+        >
+          เริ่มงานใหม่
         </Button>
       </div>
     </Dialog>
