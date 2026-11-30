@@ -332,3 +332,17 @@
   outline: 3px solid var(--b-pink);
   outline-offset: 2px;
 }
+
+.showActions > * {
+  min-width: 0;
+  white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .btn {
+    padding: 0 8px;
+    font-size: 15px;
+  }
+  .toggle button {
+    padding: 0 10px;
+  }
+}

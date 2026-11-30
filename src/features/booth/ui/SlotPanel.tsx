@@ -47,7 +47,7 @@ function CropPreview({ slot, img }: { slot: PhotoSlot; img: PhotoSource }) {
     ctx.strokeStyle = "#FF5C8A";
     ctx.strokeRect(sx, sy, sw, sh);
   }, [slot, img]);
-  return <canvas ref={ref} className={s.proxy} style={{ width: VIEW.w, height: VIEW.h }} aria-hidden="true" />;
+  return <canvas ref={ref} className={s.cropProxy} aria-hidden="true" />;
 }
 
 /**
@@ -153,8 +153,7 @@ export function SlotPanel({
           <div className={s.proxyWrap}>
             <CropPreview slot={slot} img={img} />
           </div>
-          <span className={`${s.hint} ${s.hintL}`}>1 นิ้วลาก = เลื่อนรูป</span>
-          <span className={`${s.hint} ${s.hintR}`}>2 นิ้วบีบ = ซูม</span>
+          <span className={s.hint}>1 นิ้ว = เลื่อนรูป · 2 นิ้ว = ซูม</span>
           {pucks.map((p, i) => (
             <span key={i} className={s.puck} style={{ left: `${p.x}%`, top: `${p.y}%` }} />
           ))}

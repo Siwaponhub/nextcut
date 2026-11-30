@@ -448,7 +448,7 @@ export default function BoothApp() {
       <>
         {crossing && (
           <p className={s.warn} role="status">
-            ทับเส้นตัด ชิ้นนี้จะโดนตัดครึ่งตอนร้านตัดแบ่ง
+            ทับเส้นตัด · ชิ้นนี้จะโดนตัดครึ่ง
           </p>
         )}
         <ItemPanel

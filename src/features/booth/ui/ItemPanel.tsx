@@ -32,7 +32,7 @@ function Proxy({ item, photos }: { item: Item; photos: PhotoMap }) {
       guides: false,
     });
   }, [item, photos, fonts]);
-  return <canvas ref={ref} className={s.proxy} style={{ width: PROXY_BOX * 2.2, height: PROXY_BOX * 2.2 }} aria-hidden="true" />;
+  return <canvas ref={ref} className={s.proxy} aria-hidden="true" />;
 }
 
 export type ItemAction = "front" | "back" | "duplicate" | "delete" | "done";
@@ -150,8 +150,7 @@ export function ItemPanel({
         <span className={s.readout}>
           {Math.round(item.s * 100)}% · {Math.round(item.rot)}°
         </span>
-        <span className={`${s.hint} ${s.hintL}`}>1 นิ้วลาก = เลื่อน</span>
-        <span className={`${s.hint} ${s.hintR}`}>2 นิ้วบีบ/บิด = ขยาย/หมุน</span>
+        <span className={s.hint}>1 นิ้ว = เลื่อน · 2 นิ้ว = ขยาย/หมุน</span>
         {pucks.map((p, i) => (
           <span key={i} className={s.puck} style={{ left: `${p.x}%`, top: `${p.y}%` }} />
         ))}

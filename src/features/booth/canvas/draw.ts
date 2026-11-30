@@ -17,7 +17,7 @@ export interface DrawOptions {
   fonts: { head: string; body: string };
   /** เส้นตัดและช่องว่าง (แสดงบนจอเท่านั้น ไม่พิมพ์) */
   guides: boolean;
-  /** ชิ้นที่เลือก: เส้นประ + ป้ายชื่อ วาดชั้นบนสุดเสมอ (เห็นแม้ถูกชิ้นอื่นบัง) · cssPx = หน่วยบอร์ดต่อ 1 พิกเซล CSS */
+  /** ชิ้นที่เลือก: เส้นประวาดชั้นบนสุดเสมอ (เห็นแม้ถูกชิ้นอื่นบัง) · cssPx = หน่วยบอร์ดต่อ 1 พิกเซล CSS */
   selection?: { id: string; name: string; cssPx: number; warn?: boolean };
 }
 
@@ -347,13 +347,13 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
     const slot = item ? undefined : board.slots.find((sl) => sl.id === selId);
     // ช่องรูปของแบบ: วาดเหมือนชิ้นที่ไม่หมุน (กึ่งกลาง + ขนาดช่อง)
     const target = item ?? (slot ? ({ x: slot.x + slot.w / 2, y: slot.y + slot.h / 2, w: slot.w, h: slot.h, s: 1, rot: 0 } as Item) : null);
-    if (target) drawSelection(ctx, target, o.selection, w);
+    if (target) drawSelection(ctx, target, o.selection);
   }
   ctx.restore();
 }
 
-/** เส้นประรอบชิ้นที่เลือก + ป้ายชื่อเหนือชิ้น (ถ้าชิดขอบบนย้ายไปใต้ชิ้น) */
-function drawSelection(ctx: CanvasRenderingContext2D, it: Item, sel: NonNullable<DrawOptions["selection"]>, boardW: number) {
+/** เส้นประรอบชิ้นที่เลือก (ไม่มีป้ายชื่อบนบอร์ด · ชื่ออยู่ที่หัวแผงควบคุม) */
+function drawSelection(ctx: CanvasRenderingContext2D, it: Item, sel: NonNullable<DrawOptions["selection"]>) {
   const px = sel.cssPx;
   const color = sel.warn ? "#C2382D" : "#FF5C8A";
   ctx.save();
@@ -367,26 +367,5 @@ function drawSelection(ctx: CanvasRenderingContext2D, it: Item, sel: NonNullable
   ctx.setLineDash([5 * px, 4 * px]);
   ctx.strokeStyle = color;
   ctx.strokeRect(-hw, -hh, hw * 2, hh * 2);
-  ctx.restore();
-
-  // ป้ายชื่อ (ไม่หมุนตามชิ้น อ่านง่าย)
-  const r = (it.rot * Math.PI) / 180;
-  const ext = (Math.abs(Math.cos(r)) * it.h * it.s + Math.abs(Math.sin(r)) * it.w * it.s) / 2;
-  const fs = 11 * px;
-  ctx.save();
-  ctx.font = `600 ${fs}px sans-serif`;
-  const tw = ctx.measureText(sel.name).width + 16 * px;
-  const th = 20 * px;
-  let ty = it.y - ext - 10 * px - th;
-  if (ty < 2 * px) ty = it.y + ext + 10 * px;
-  const tx = Math.min(Math.max(it.x - tw / 2, 2 * px), boardW - tw - 2 * px);
-  ctx.fillStyle = sel.warn ? color : "#4A2B37";
-  ctx.beginPath();
-  ctx.roundRect(tx, ty, tw, th, th / 2);
-  ctx.fill();
-  ctx.fillStyle = "#FFFFFF";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(sel.name, tx + tw / 2, ty + th / 2 + px * 0.5);
   ctx.restore();
 }
