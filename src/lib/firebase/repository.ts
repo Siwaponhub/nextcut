@@ -1,18 +1,4 @@
-import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import {
-  collection,
-  deleteDoc,
-  doc,
-  initializeFirestore,
-  onSnapshot,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  serverTimestamp,
-  setDoc,
-  writeBatch,
-  type Firestore,
-  type Timestamp,
-} from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, writeBatch, type Timestamp } from "firebase/firestore";
 import {
   byOrder,
   docToPreset,
@@ -23,36 +9,7 @@ import {
   type TemplateDoc,
 } from "../catalog/mapping";
 import type { CatalogRepository } from "../catalog/types";
-import { firebaseConfig } from "./config";
-
-let app: FirebaseApp | null = null;
-let db: Firestore | null = null;
-
-/** ใช้ Firebase app ตัวเดียวทั้งแอป */
-function firebaseApp(): FirebaseApp {
-  app ??= getApps().length ? getApp() : initializeApp(firebaseConfig);
-  return app;
-}
-
-/**
- * ต่อ Firestore แบบเก็บ cache ในเครื่อง (persistentLocalCache)
- * เน็ตหลุดก็ยังอ่านรายการล่าสุดได้ และแก้ตอนออฟไลน์ได้ ระบบซิงก์ให้เมื่อกลับมาออนไลน์
- */
-function firestore(): Firestore {
-  db ??= initializeFirestore(firebaseApp(), {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-  });
-  return db;
-}
-
-/** แปลง error ของ Firestore เป็นข้อความที่ผู้ใช้อ่านเข้าใจ */
-function describeError(e: unknown): string {
-  const code = (e as { code?: string })?.code ?? "";
-  if (code === "permission-denied") return "Firestore ไม่อนุญาต ตรวจว่าวางกฎจาก firestore.rules แล้วกด Publish";
-  if (code === "unavailable") return "ติดต่อ Firestore ไม่ได้ ตรวจอินเทอร์เน็ต";
-  if (code === "failed-precondition") return "ยังไม่ได้สร้างฐานข้อมูล Firestore ในโปรเจกต์";
-  return `เชื่อม Firestore ไม่สำเร็จ (${code || "unknown"})`;
-}
+import { describeError, firestore } from "./client";
 
 /**
  * repository ที่อ่าน/เขียน Firestore (ไม่มีการล็อกอิน ใครเปิดแอปก็อ่าน/เขียนได้)

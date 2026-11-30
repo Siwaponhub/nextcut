@@ -1,9 +1,9 @@
 rules_version = '2';
 
-// กฎความปลอดภัยของ Firestore (ไม่มีระบบล็อกอิน ใครเข้าเว็บก็แก้ได้)
-// - ทุกคนอ่าน เพิ่ม แก้ และลบรายการขนาดและเทมเพลตได้
-// - ข้อมูลที่เขียนต้องมีรูปแบบถูกต้องเท่านั้น (กันข้อมูลเสียหรือข้อมูลขยะขนาดใหญ่)
-// - collection อื่นนอกจาก presets และ templates เข้าไม่ได้ทั้งหมด
+// กฎความปลอดภัยของ Firestore
+// - presets / templates (NextCut): ไม่มีการล็อกอิน ทุกคนอ่าน เพิ่ม แก้ และลบได้ แต่ข้อมูลต้องมีรูปแบบถูกต้อง
+// - sessions / devices / config: ระบบ session ลูกค้า ดูรายละเอียดด้านล่าง
+// - collection อื่นเข้าไม่ได้ทั้งหมด
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -41,6 +41,98 @@ service cloud.firestore {
         && d.slots is list && d.slots.size() <= 60
         && d.order is int
         && d.active is bool;
+    }
+
+    // ---------- session ลูกค้า (แอป /booth) และเครื่องของร้าน (หลังร้าน /admin) ----------
+    // ไม่มีบัญชีพนักงาน: ทุกเครื่องล็อกอินแบบ Anonymous แล้วเครื่องของร้านลงทะเบียนด้วยรหัสร้านครั้งเดียว
+    // เปลี่ยนรหัสร้าน = เครื่องเดิมทุกเครื่องต้องกรอกรหัสใหม่
+
+    function adminConfig() {
+      return /databases/$(database)/documents/config/admin;
+    }
+
+    // เครื่องนี้ลงทะเบียนด้วยรหัสร้านปัจจุบันแล้ว
+    function isStaff() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+        && get(/databases/$(database)/documents/devices/$(request.auth.uid)).data.passcode == get(adminConfig()).data.passcode;
+    }
+
+    function validPasscode(d) {
+      return d.keys().hasOnly(['passcode', 'updatedAt'])
+        && d.passcode is string && d.passcode.size() >= 8 && d.passcode.size() <= 64
+        && d.updatedAt == request.time;
+    }
+
+    // รหัสร้าน: ไม่มีใครอ่านได้ ตั้งครั้งแรกได้ถ้ายังไม่มี เปลี่ยนได้เฉพาะเครื่องของร้าน
+    match /config/admin {
+      allow read: if false;
+      allow create: if request.auth != null && !exists(adminConfig()) && validPasscode(request.resource.data);
+      allow update: if isStaff() && validPasscode(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ป้ายสาธารณะว่าตั้งรหัสร้านแล้วหรือยัง (หน้า /admin ใช้เลือกว่าจะให้ "ตั้งรหัส" หรือ "กรอกรหัส")
+    match /publicConfig/shop {
+      allow get: if true;
+      allow create: if request.auth != null && !exists(adminConfig()) && existsAfter(adminConfig())
+        && request.resource.data.keys().hasOnly(['hasPasscode']) && request.resource.data.hasPasscode == true;
+      allow update, delete: if false;
+    }
+
+    // เครื่องของร้าน: ลงทะเบียนได้เมื่อรหัสที่กรอกตรงกับรหัสร้าน (getAfter รองรับการตั้งรหัสใหม่ในชุดเดียวกัน)
+    match /devices/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['passcode', 'createdAt'])
+        && request.resource.data.passcode == getAfter(adminConfig()).data.passcode
+        && request.resource.data.createdAt == request.time;
+      allow delete: if request.auth != null && (request.auth.uid == uid || isStaff());
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function ownsSession() {
+      return request.auth != null && resource.data.get('claimedBy', null) == request.auth.uid;
+    }
+
+    function validNewSession(d) {
+      return d.keys().hasOnly(['label', 'status', 'durationMin', 'createdAt', 'createdBy', 'openedAt'])
+        && d.label is string && d.label.size() > 0 && d.label.size() <= 40
+        && d.status in ['pending', 'open']
+        && (d.durationMin == null || (d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 600))
+        && d.createdAt == request.time
+        && d.createdBy == request.auth.uid
+        && (!('openedAt' in d) || d.openedAt == request.time);
+    }
+
+    function validActivity(a) {
+      return a.keys().hasOnly(['dirty', 'saves', 'lastSavedAt', 'lastActiveAt'])
+        && a.dirty is bool && a.saves is int && a.saves >= 0;
+    }
+
+    // token = id เอกสาร (สุ่ม 24 ตัว) รู้ token ถึงอ่านได้ · list ได้เฉพาะเครื่องของร้าน จึงสุ่มไล่หาไม่ได้
+    match /sessions/{token} {
+      allow get: if true;
+      allow list, delete: if isStaff();
+      allow create: if isStaff() && validNewSession(request.resource.data);
+      allow update: if isStaff()
+        // 1) จองเครื่อง: เปิดแล้ว ยังไม่มีใครจอง ใส่ uid ของตัวเอง เวลาเป็นเวลา server
+        || (request.auth != null && resource.data.status == 'open' && !('claimedBy' in resource.data)
+            && changedOnly(['claimedBy', 'claimedAt'])
+            && request.resource.data.claimedBy == request.auth.uid
+            && request.resource.data.claimedAt == request.time)
+        // 2) เครื่องลูกค้ารายงานสถานะงาน
+        || (ownsSession() && resource.data.status == 'open'
+            && changedOnly(['activity']) && validActivity(request.resource.data.activity))
+        // 3) ลูกค้าปิดเองหลังเซฟ หรือกด "จบเลย" (เฉพาะตอนพนักงานขอปิดแล้ว)
+        || (ownsSession() && resource.data.status == 'open' && 'closeRequestedAt' in resource.data
+            && changedOnly(['status', 'closedAt', 'closedBy', 'activity'])
+            && request.resource.data.status == 'closed'
+            && request.resource.data.closedBy == 'customer'
+            && request.resource.data.closedAt == request.time);
     }
 
     match /presets/{id} {

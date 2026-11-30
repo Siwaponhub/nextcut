@@ -6,7 +6,7 @@ import { devSessionReducer, initialDevSession } from "./devSession";
 import s from "./booth.module.css";
 
 /**
- * session ปลอมสำหรับ `npm run dev` และโหมดทดลอง `/booth?demo=1` (ไม่ต่อ Firestore)
+ * session ปลอมสำหรับ `npm run dev` เท่านั้น (เปิด /booth โดยไม่มี ?s= · ไม่ต่อ Firestore)
  * มีแผงเล็กมุมจอให้จำลองสิ่งที่พนักงานทำในหลังบ้าน: ขอปิด, ปิดทันที, เปิดใหม่, ตั้งเวลา
  */
 export default function DevSessionProvider({ children }: { children: ReactNode }) {
@@ -45,7 +45,7 @@ export default function DevSessionProvider({ children }: { children: ReactNode }
         </button>
         {panelOpen && (
           <div className={s.devBody}>
-            <span className={s.devNote}>จำลองหลังบ้าน (เฉพาะตอนพัฒนา/โหมดทดลอง) · เซฟแล้ว {model.saves} ครั้ง</span>
+            <span className={s.devNote}>จำลองหลังบ้าน (เห็นเฉพาะตอนพัฒนา) · เซฟแล้ว {model.saves} ครั้ง</span>
             <button type="button" onClick={() => dispatch({ type: "staffClose" })} disabled={model.state !== "active"}>
               พนักงานกดปิด
             </button>
