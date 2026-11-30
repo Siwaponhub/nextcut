@@ -1,0 +1,212 @@
+import { describe, expect, it } from "vitest";
+import { LAYOUTS, paperInches, UNITS_PER_INCH, type RectIn } from "./layouts";
+import type { Board } from "./types";
+import {
+  applyTransform,
+  boardSize,
+  bringToFront,
+  createBoard,
+  createItem,
+  crossesCut,
+  duplicateItem,
+  fillFrame,
+  fillPhotos,
+  frameCells,
+  hitSlot,
+  hitTest,
+  setSlotPhoto,
+  itemNames,
+  MAX_SCALE,
+  photoCapacity,
+  referencedPhotoIds,
+  sendToBack,
+  toggleOrientation,
+} from "./board";
+
+const overlap = (a: RectIn, b: RectIn) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+describe("แบบจัดรูป 16 แบบ", () => {
+  it("มี 16 แบบ id ไม่ซ้ำ", () => {
+    expect(LAYOUTS).toHaveLength(16);
+    expect(new Set(LAYOUTS.map((l) => l.id)).size).toBe(16);
+  });
+
+  it.each(LAYOUTS.map((l) => [l.id, l] as const))("%s: ช่องรูปและข้อความอยู่ในกระดาษ ไม่ทับกัน", (_, l) => {
+    const p = paperInches(l.orientation);
+    const rects = [...l.cells, ...l.texts.map((t) => t.rect)];
+    for (const [x, y, w, h] of rects) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(x + w).toBeLessThanOrEqual(p.w + 1e-9);
+      expect(y + h).toBeLessThanOrEqual(p.h + 1e-9);
+    }
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) expect(overlap(rects[i], rects[j])).toBe(false);
+  });
+
+  it.each(LAYOUTS.filter((l) => l.group === "cut").map((l) => [l.id, l] as const))("%s: เส้นตัดไม่ผ่ากลางช่องรูปหรือข้อความ และอยู่ที่นิ้วเต็ม", (_, l) => {
+    expect(l.cuts.length).toBeGreaterThan(0);
+    for (const [x1, y1, x2, y2] of l.cuts) {
+      expect(Number.isInteger(x1) && Number.isInteger(y1) && Number.isInteger(x2) && Number.isInteger(y2)).toBe(true);
+      for (const [x, y, w, h] of [...l.cells, ...l.texts.map((t) => t.rect)]) {
+        if (x1 === x2) expect(x < x1 && x + w > x1).toBe(false);
+        else expect(y < y1 && y + h > y1).toBe(false);
+      }
+    }
+  });
+});
+
+describe("createBoard", () => {
+  it("แปลงนิ้วเป็นหน่วยออกแบบ (75/นิ้ว) และล็อกแบบที่ตัดแบ่ง", () => {
+    const b = createBoard("strips-2x4");
+    expect(boardSize(b.orientation)).toEqual({ w: 300, h: 450 });
+    expect(b.slots).toHaveLength(8);
+    expect(b.slots[0]).toMatchObject({ x: 0.12 * UNITS_PER_INCH, y: 0.12 * UNITS_PER_INCH, photoId: null });
+    expect(b.cuts).toEqual([{ x1: 150, y1: 0, x2: 150, y2: 450 }]);
+    expect(b.locked).toBe(true);
+    expect(createBoard("grid-2x2").locked).toBe(false);
+  });
+
+  it("แบบแนวนอน 450×300 และคอลลาจเริ่มด้วยกรอบรูป 2 ชิ้น", () => {
+    expect(boardSize(createBoard("postcard").orientation)).toEqual({ w: 450, h: 300 });
+    const c = createBoard("collage");
+    expect(c.items.map((i) => i.kind)).toEqual(["strip", "polaroid"]);
+    expect(photoCapacity(c)).toBe(5);
+  });
+});
+
+describe("ชิ้นที่ลากได้", () => {
+  it("applyTransform จำกัดสเกลและให้จุดกึ่งกลางอยู่บนบอร์ด", () => {
+    let b = createBoard("grid-2x2");
+    const it = createItem(b, { kind: "sticker" });
+    b = { ...b, items: [it] };
+    b = applyTransform(b, it.id, { x: -50, y: 9999, s: 10, rot: 270 });
+    expect(b.items[0]).toMatchObject({ x: 0, y: 450, s: MAX_SCALE, rot: -90 });
+  });
+
+  it("hitTest เลือกชิ้นบนสุด และรองรับชิ้นที่หมุน", () => {
+    let b = createBoard("collage");
+    b = { ...b, items: [] };
+    const a = { ...createItem(b, { kind: "paper" }), x: 150, y: 200 };
+    const top = { ...createItem(b, { kind: "sticker" }), x: 150, y: 200, rot: 45 };
+    b = { ...b, items: [a, top] };
+    expect(hitTest(b, { x: 150, y: 200 })?.id).toBe(top.id);
+    // มุมของสี่เหลี่ยมที่หมุน 45° ไม่โดน แต่ยังอยู่ในกระดาษข้างล่าง
+    expect(hitTest(b, { x: 150 + 20, y: 200 + 20 })?.id).toBe(a.id);
+    expect(hitTest(b, { x: 5, y: 5 })).toBeNull();
+  });
+
+  it("ทำซ้ำ / ขึ้นหน้า / ลงหลัง", () => {
+    let b = createBoard("collage");
+    const [first, second] = b.items;
+    const d = duplicateItem(b, first.id);
+    expect(d.board.items).toHaveLength(3);
+    expect(d.board.items[2]).toMatchObject({ kind: first.kind, x: first.x + 12 });
+    b = bringToFront(b, first.id);
+    expect(b.items.map((i) => i.id)).toEqual([second.id, first.id]);
+    b = sendToBack(b, first.id);
+    expect(b.items.map((i) => i.id)).toEqual([first.id, second.id]);
+  });
+
+  it("crossesCut เตือนเมื่อสติ๊กเกอร์ทับเส้นตัด", () => {
+    const b = createBoard("strips-2x4");
+    const onCut = { ...createItem(b, { kind: "sticker" }), x: 150, y: 100 };
+    const inside = { ...createItem(b, { kind: "sticker" }), x: 60, y: 100 };
+    expect(crossesCut(onCut, b.cuts)).toBe(true);
+    expect(crossesCut(inside, b.cuts)).toBe(false);
+  });
+});
+
+describe("itemNames", () => {
+  it("ชื่อซ้ำใส่เลขต่อท้าย ชื่อไม่ซ้ำไม่มีเลข", () => {
+    let b: Board = { ...createBoard("collage"), items: [] };
+    const add = (init: Parameters<typeof createItem>[1]) => (b = { ...b, items: [...b.items, createItem(b, init)] });
+    add({ kind: "sticker", assetId: "heart" });
+    add({ kind: "paper" });
+    add({ kind: "sticker", assetId: "heart" });
+    const names = itemNames(b, (id) => (id === "heart" ? "หัวใจ" : id));
+    expect(b.items.map((i) => names.get(i.id))).toEqual(["หัวใจ 1", "กระดาษลาย", "หัวใจ 2"]);
+  });
+});
+
+describe("frameCells", () => {
+  it("ช่องรูปอยู่ในกรอบและเรียงไม่ทับกัน", () => {
+    for (const kind of ["polaroid", "strip"] as const) {
+      const it = createItem(createBoard("collage"), { kind });
+      const cells = frameCells(it as { kind: typeof kind; w: number; h: number });
+      expect(cells).toHaveLength(kind === "strip" ? 4 : 1);
+      for (const c of cells) {
+        expect(c.x).toBeGreaterThanOrEqual(-it.w / 2);
+        expect(c.x + c.w).toBeLessThanOrEqual(it.w / 2);
+        expect(c.y).toBeGreaterThanOrEqual(-it.h / 2);
+        expect(c.y + c.h).toBeLessThanOrEqual(it.h / 2);
+      }
+      for (let i = 1; i < cells.length; i++) expect(cells[i].y).toBeGreaterThanOrEqual(cells[i - 1].y + cells[i - 1].h);
+    }
+  });
+});
+
+describe("fillPhotos", () => {
+  it("เติมช่องว่างตามลำดับ และบอกจำนวนที่ใส่ได้", () => {
+    const b = createBoard("grid-2x2");
+    const r = fillPhotos(b, ["p1", "p2", "p3", "p4", "p5"]);
+    expect(r.placed).toBe(4);
+    expect(r.board.slots.map((s) => s.photoId)).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  it("คอลลาจเติมลงกรอบรูปที่ลากได้", () => {
+    const r = fillPhotos(createBoard("collage"), ["a", "b"]);
+    const strip = r.board.items[0];
+    expect(strip.kind === "strip" && strip.photos).toEqual(["a", "b", null, null]);
+  });
+});
+
+describe("ช่องรูป", () => {
+  it("hitSlot หาช่องจากจุดแตะ และ setSlotPhoto รีเซ็ตการเลื่อน/ซูม", () => {
+    let b = createBoard("grid-2x2");
+    const s1 = b.slots[0];
+    expect(hitSlot(b, { x: s1.x + 5, y: s1.y + 5 })?.id).toBe(s1.id);
+    expect(hitSlot(b, { x: 1, y: 1 })).toBeNull();
+    b = { ...b, slots: b.slots.map((s) => ({ ...s, fit: { panX: 0.1, panY: 0, zoom: 2 } })) };
+    b = setSlotPhoto(b, s1.id, "p9");
+    expect(b.slots[0]).toMatchObject({ photoId: "p9", fit: { panX: 0, panY: 0, zoom: 1 } });
+    expect(b.slots[1].fit.zoom).toBe(2);
+  });
+
+  it("fillFrame เติมช่องว่างก่อน ถ้าเต็มแทนที่ตั้งแต่ช่องแรก", () => {
+    let b = createBoard("collage");
+    const strip = b.items[0];
+    b = fillFrame(b, strip.id, ["a", "b"]);
+    b = fillFrame(b, strip.id, ["c"]);
+    expect(b.items[0].kind === "strip" && b.items[0].photos).toEqual(["a", "b", "c", null]);
+    b = fillFrame(b, strip.id, ["d", "e", "f"]);
+    expect(b.items[0].kind === "strip" && b.items[0].photos).toEqual(["a", "b", "c", "d"]);
+    b = fillFrame(b, strip.id, ["x"]);
+    expect(b.items[0].kind === "strip" && b.items[0].photos).toEqual(["x", "b", "c", "d"]);
+  });
+});
+
+describe("referencedPhotoIds", () => {
+  it("รวมรูปจากช่องและกรอบรูป ไม่ซ้ำ", () => {
+    let b = fillPhotos(createBoard("collage"), ["a", "b"]).board;
+    b = { ...b, items: [...b.items, { ...b.items[1], id: "copy", photos: ["a"] } as Board["items"][number]] };
+    expect(referencedPhotoIds(b)).toEqual(["a", "b"]);
+    expect(referencedPhotoIds(fillPhotos(createBoard("grid-2x2"), ["x"]).board)).toEqual(["x"]);
+  });
+});
+
+describe("toggleOrientation", () => {
+  it("คอลลาจสลับแนวแล้วเทียบตำแหน่งตามสัดส่วน สลับกลับได้ตำแหน่งเดิม", () => {
+    const b = createBoard("collage");
+    const l = toggleOrientation(b);
+    expect(l.orientation).toBe("landscape");
+    expect(l.items[0].x / 450).toBeCloseTo(b.items[0].x / 300);
+    const back = toggleOrientation(l);
+    expect(back.items[0].x).toBeCloseTo(b.items[0].x);
+    expect(back.items[0].y).toBeCloseTo(b.items[0].y);
+  });
+
+  it("แบบที่มีช่องตายตัวไม่สลับแนว", () => {
+    const b = createBoard("grid-2x2");
+    expect(toggleOrientation(b)).toBe(b);
+  });
+});

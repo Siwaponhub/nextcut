@@ -15,6 +15,8 @@ export interface BoothSession {
   state: BoothSessionState;
   /** แพ็กของตกแต่งของร้าน · null = ใช้ชุดตั้งต้นในแอปเท่านั้น */
   packId: string | null;
+  /** กุญแจเก็บงานในเครื่อง (IndexedDB) แยกตาม session · ไม่ใช่ข้อมูลลับ */
+  storageKey: string;
   /** ตรวจสิทธิ์ล่าสุดก่อนเซฟรูป */
   authorizeExport(): Promise<boolean>;
   /** แจ้งว่ามีงานที่ยังไม่ได้เซฟหรือไม่ (ส่วน A ส่งต่อไปหลังบ้านแบบหน่วงเวลา) */

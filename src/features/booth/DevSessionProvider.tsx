@@ -27,6 +27,7 @@ export default function DevSessionProvider({ children }: { children: ReactNode }
       endsAt: model.endsAt,
       state: model.state,
       packId: null,
+      storageKey: "dev",
       authorizeExport: async () => model.state !== "ended",
       reportDirty: (dirty) => dispatch({ type: "dirty", dirty }),
       reportSaved: () => dispatch({ type: "saved" }),

@@ -13,6 +13,7 @@ import {
   reportSaved,
   subscribeSession,
 } from "./repo";
+import { Welcome } from "./Welcome";
 import s from "@/features/booth/booth.module.css";
 
 /** ส่งสถานะงานค้างไปหลังร้านไม่ถี่กว่านี้ (ระหว่างที่ลูกค้าแต่งต่อเนื่อง) */
@@ -147,6 +148,7 @@ export function SessionGate({ token, children }: { token: string; children: Reac
       endsAt,
       state,
       packId: null,
+      storageKey: token,
       authorizeExport: async () => {
         if (!uid) return false;
         try {
@@ -184,19 +186,7 @@ export function SessionGate({ token, children }: { token: string; children: Reac
     );
   }
   if (!access) return <Screen title="กำลังตรวจสอบ session…" />;
-  if (access.kind === "claim") {
-    return (
-      <Screen
-        title={`สวัสดี ${record?.label ?? ""}`.trim()}
-        sub="session นี้ใช้ได้กับมือถือเครื่องเดียว กดเริ่มบนเครื่องที่จะใช้แต่งรูป (ถ้าเปิดจากกล้องหรือ LINE ให้เปิดใน Safari/Chrome ก่อนแล้วค่อยกด)"
-        action={
-          <button type="button" className={`${s.btn} ${s.primary}`} onClick={claim} disabled={claimBusy} autoFocus>
-            {claimBusy ? "กำลังเริ่ม…" : "เริ่มแต่งรูป"}
-          </button>
-        }
-      />
-    );
-  }
+  if (access.kind === "claim") return <Welcome label={record?.label ?? ""} busy={claimBusy} onStart={claim} />;
   if (access.kind === "denied") {
     const d = DENIED[access.reason];
     return (

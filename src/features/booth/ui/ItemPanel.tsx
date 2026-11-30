@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { drawItem, type PhotoMap } from "../canvas/draw";
+import { readFonts, useFontsReady } from "../canvas/BoardCanvas";
+import { gestureTransform, PAD_SPEED, startGesture, wheelTransform, type Gesture } from "../model/pad";
+import type { Item, Point, Transform } from "../model/types";
+import s from "./panel.module.css";
+
+const PROXY_BOX = 110;
+
+/** ร่างจำลองของชิ้นที่เลือก: หมุนและย่อขยายตามของจริง (ใหญ่สุด 1.8 เท่า) */
+function Proxy({ item, photos }: { item: Item; photos: PhotoMap }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const fonts = useFontsReady(ref);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const css = PROXY_BOX * 2.2;
+    c.width = Math.round(css * dpr);
+    c.height = Math.round(css * dpr);
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const fit = PROXY_BOX / Math.max(item.w, item.h);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, css, css);
+    drawItem(ctx, { ...item, x: css / 2, y: css / 2, s: fit * Math.min(item.s, 1.8) } as Item, {
+      pxPerUnit: dpr,
+      photos,
+      fonts: readFonts(c),
+      guides: false,
+    });
+  }, [item, photos, fonts]);
+  return <canvas ref={ref} className={s.proxy} style={{ width: PROXY_BOX * 2.2, height: PROXY_BOX * 2.2 }} aria-hidden="true" />;
+}
+
+export type ItemAction = "front" | "back" | "duplicate" | "delete" | "done";
+
+/**
+ * แผงปรับชิ้นที่เลือก (PHOTOBOOTH_PLAN.md ข้อ 11)
+ * แพด: นิ้วเดียวลาก = เลื่อน · สองนิ้วบีบ/บิด = ขยาย/หมุน · ล้อเมาส์ = ขยาย, Shift+ล้อ = หมุน
+ * onGestureEnd เรียกเมื่อยกนิ้วหมด (ใช้ทำ undo เป็นก้อนเดียวต่อท่า ใน S5)
+ */
+export function ItemPanel({
+  item,
+  name,
+  photos,
+  onChange,
+  onGestureEnd,
+  onAction,
+  onAddPhotos,
+  strip,
+}: {
+  /** แถบรูปย่อทุกชิ้น (สลับชิ้น) แสดงเหนือแพด */
+  strip?: React.ReactNode;
+  item: Item;
+  name: string;
+  photos: PhotoMap;
+  onChange: (t: Transform) => void;
+  onGestureEnd?: () => void;
+  onAction: (a: ItemAction) => void;
+  /** กรอบรูป: ปุ่ม "ใส่รูป" */
+  onAddPhotos?: () => void;
+}) {
+  const [fine, setFine] = useState(true);
+  const [pucks, setPucks] = useState<Point[]>([]);
+  const ptrs = useRef(new Map<number, Point>());
+  const gesture = useRef<Gesture | null>(null);
+  const ratio = useRef(1);
+  const rect = useRef<DOMRect | null>(null);
+  // ค่าล่าสุดของชิ้น (ใช้ตอนเริ่มท่าใหม่ระหว่างที่ React ยังไม่ render)
+  const latest = useRef<Transform>(item);
+  useEffect(() => {
+    latest.current = item;
+  }, [item]);
+
+  const pts = () => Array.from(ptrs.current.values()).slice(0, 2);
+  const restart = () => {
+    gesture.current = startGesture(latest.current, pts());
+    showPucks();
+  };
+  const showPucks = () => {
+    const r = rect.current;
+    if (!r) return;
+    setPucks(Array.from(ptrs.current.values()).map((p) => ({ x: ((p.x - r.left) / r.width) * 100, y: ((p.y - r.top) / r.height) * 100 })));
+  };
+
+  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    rect.current = e.currentTarget.getBoundingClientRect();
+    ratio.current = e.currentTarget.offsetWidth / (rect.current.width || 1);
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    restart();
+  };
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!ptrs.current.has(e.pointerId) || !gesture.current) return;
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const t = gestureTransform(gesture.current, pts(), ratio.current * (fine ? PAD_SPEED.fine : PAD_SPEED.fast));
+    latest.current = t;
+    onChange(t);
+    showPucks();
+  };
+  const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!ptrs.current.delete(e.pointerId)) return;
+    if (ptrs.current.size) restart();
+    else {
+      gesture.current = null;
+      setPucks([]);
+      onGestureEnd?.();
+    }
+  };
+  // หมุนล้อเมาส์ต่อเนื่องนับเป็นหนึ่งครั้ง (จบเมื่อหยุดหมุนสักครู่)
+  const wheelEnd = useRef<number | undefined>(undefined);
+  const onWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+    const t = wheelTransform(latest.current, e.deltaY, e.shiftKey);
+    latest.current = t;
+    onChange(t);
+    window.clearTimeout(wheelEnd.current);
+    wheelEnd.current = window.setTimeout(() => onGestureEnd?.(), 350);
+  };
+
+  return (
+    <section className={s.panel} aria-label={`ปรับ${name}`}>
+      <div className={s.head}>
+        <span className={s.title}>ปรับ{name}</span>
+        <button type="button" className={s.chip} aria-pressed={fine} onClick={() => setFine(true)}>
+          ละเอียด
+        </button>
+        <button type="button" className={s.chip} aria-pressed={!fine} onClick={() => setFine(false)}>
+          เร็ว
+        </button>
+      </div>
+
+      {strip}
+
+      <div
+        className={s.pad}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onWheel={onWheel}
+        role="application"
+        aria-label="แพดควบคุม: นิ้วเดียวลากเพื่อเลื่อน สองนิ้วบีบหรือบิดเพื่อขยายและหมุน"
+      >
+        <div className={s.proxyWrap}>
+          <Proxy item={item} photos={photos} />
+        </div>
+        <span className={s.readout}>
+          {Math.round(item.s * 100)}% · {Math.round(item.rot)}°
+        </span>
+        <span className={`${s.hint} ${s.hintL}`}>1 นิ้วลาก = เลื่อน</span>
+        <span className={`${s.hint} ${s.hintR}`}>2 นิ้วบีบ/บิด = ขยาย/หมุน</span>
+        {pucks.map((p, i) => (
+          <span key={i} className={s.puck} style={{ left: `${p.x}%`, top: `${p.y}%` }} />
+        ))}
+      </div>
+
+      <div className={s.actions}>
+        {onAddPhotos && (
+          <button type="button" className={s.accent} onClick={onAddPhotos}>
+            ใส่รูป
+          </button>
+        )}
+        <button type="button" onClick={() => onAction("front")}>
+          ขึ้นหน้า
+        </button>
+        <button type="button" onClick={() => onAction("back")}>
+          ลงหลัง
+        </button>
+        <button type="button" onClick={() => onAction("duplicate")}>
+          ทำซ้ำ
+        </button>
+        <button type="button" onClick={() => onAction("delete")}>
+          ลบ
+        </button>
+        <button type="button" className={s.done} onClick={() => onAction("done")}>
+          เรียบร้อย
+        </button>
+      </div>
+    </section>
+  );
+}

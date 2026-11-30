@@ -58,24 +58,73 @@
   align-items: center;
   justify-content: center;
 }
-/* บอร์ด 4×6 นิ้ว (2:3) ขยายเต็มพื้นที่ที่เหลือ */
-.board {
-  height: min(100%, calc((100vw - 32px) * 1.5));
-  aspect-ratio: 2 / 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  border-radius: 4px;
-  background: var(--b-surface);
-  box-shadow: 0 6px 18px rgba(74, 43, 55, 0.18);
-}
-.boardText {
+
+/* ข้อความแจ้งสั้น ๆ (เช่น ใส่รูปได้ไม่ครบ) */
+.toast {
+  align-self: center;
   margin: 0;
-  font-family: var(--font-booth-head), sans-serif;
-  font-size: 20px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--b-ink);
+  color: #fff;
+  font-size: 13px;
 }
+.roundBtn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--b-ink);
+  box-shadow: 0 3px 0 var(--b-ink);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  cursor: pointer;
+}
+.roundBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pillBtn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 3px solid var(--b-ink);
+  box-shadow: 0 3px 0 var(--b-ink);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pillBtn[aria-pressed="true"] {
+  background: var(--b-pink);
+}
+.roundBtn:focus-visible,
+.pillBtn:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 2px;
+}
+.hintLine {
+  margin: 0;
+  color: var(--b-ink-2);
+  font-size: 13px;
+}
+.warn {
+  align-self: stretch;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #ffe0e0;
+  border: 2px solid #c2382d;
+  color: #8a1f1f;
+  font-size: 13px;
+  text-align: center;
+}
+
 
 .actions {
   align-self: stretch;
@@ -147,6 +196,43 @@
   margin: auto 0;
 }
 
+.welcome {
+  gap: 14px;
+}
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fff1c7;
+  border: 2px solid var(--b-ink);
+  color: #4a3500;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.steps {
+  margin: 0;
+  padding: 0 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.linkBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.fine {
+  margin: 0;
+  color: var(--b-ink-2);
+  font-size: 12px;
+  text-align: center;
+}
+
 .scrim {
   position: fixed;
   inset: 0;
@@ -195,4 +281,93 @@
 }
 .devNote {
   color: #ccc;
+}
+
+.primaryPill {
+  background: var(--b-pink);
+}
+.toastTop {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+}
+
+/* แผงล่าง (มือถือ) / แผงขวา (แท็บเล็ต): ถาด แพด รายการชิ้น พื้นหลัง */
+.side {
+  align-self: stretch;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 0;
+}
+.side > .hintLine,
+.side > .toast {
+  align-self: center;
+}
+.dock {
+  align-self: center;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 30px;
+  background: var(--b-surface);
+  border: 3px solid var(--b-ink);
+  box-shadow: 0 3px 0 var(--b-ink);
+}
+.dock button {
+  min-width: 86px;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--b-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dock button:first-child {
+  background: var(--b-pink-bg);
+  font-weight: 600;
+}
+.dock button:disabled {
+  opacity: 0.6;
+}
+.dock button:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 2px;
+}
+
+/* แท็บเล็ต / จอกว้างแนวนอน: บอร์ดซ้าย แผงขวา */
+@media (min-width: 900px) and (orientation: landscape) {
+  .editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "top top"
+      "stage side";
+    align-items: stretch;
+    column-gap: 20px;
+  }
+  .editor > .top {
+    grid-area: top;
+  }
+  .editor > .stage {
+    grid-area: stage;
+  }
+  .editor > .side {
+    grid-area: side;
+    overflow-y: auto;
+    padding-bottom: 4px;
+  }
 }

@@ -1,0 +1,137 @@
+/**
+ * โมเดลบอร์ดแต่งรูป 4×6 นิ้ว (ส่วน B) ดู PHOTOBOOTH_PLAN.md ข้อ 9, 10, 18, 20
+ *
+ * หน่วยออกแบบ: 75 หน่วย = 1 นิ้ว (บอร์ดแนวตั้ง 300×450, แนวนอน 450×300)
+ * ส่งออกที่สเกล 4 = 1200×1800 px (300 dpi)
+ */
+export type Orientation = "portrait" | "landscape";
+
+export interface Size {
+  w: number;
+  h: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** ตำแหน่งกึ่งกลาง + สเกล + มุม (องศา) ใช้กับทุกชิ้นที่ลากได้ */
+export interface Transform {
+  x: number;
+  y: number;
+  s: number;
+  rot: number;
+}
+
+export type ItemKind = "sticker" | "polaroid" | "strip" | "label" | "text" | "beads" | "paper";
+
+interface ItemBase extends Transform {
+  id: string;
+  kind: ItemKind;
+  /** ขนาดฐานก่อนสเกล (หน่วยออกแบบ) */
+  w: number;
+  h: number;
+}
+
+export interface StickerItem extends ItemBase {
+  kind: "sticker";
+  assetId: string;
+}
+
+/** กรอบรูปที่ลากได้ (คอลลาจ) · photos = id รูปในเครื่อง (IndexedDB) ตามลำดับช่อง */
+export interface FrameItem extends ItemBase {
+  kind: "polaroid" | "strip";
+  photos: (string | null)[];
+  color: string;
+}
+
+export interface LabelItem extends ItemBase {
+  kind: "label";
+  text: string;
+  fill: string;
+  ink: string;
+}
+
+export interface TextItem extends ItemBase {
+  kind: "text";
+  text: string;
+  font: string;
+  color: string;
+}
+
+export interface BeadsItem extends ItemBase {
+  kind: "beads";
+  text: string;
+}
+
+export type PaperEdge = "straight" | "torn" | "wavy" | "round";
+export interface TornSides {
+  t: boolean;
+  r: boolean;
+  b: boolean;
+  l: boolean;
+}
+
+/** กระดาษลายแปะซ้อน (ข้อ 18) · seed ทำให้รอยขาดคงที่ทุกครั้งที่วาด */
+export interface PaperItem extends ItemBase {
+  kind: "paper";
+  bgId: string;
+  edge: PaperEdge;
+  tornSides: TornSides | "auto";
+  seed: number;
+}
+
+export type Item = StickerItem | FrameItem | LabelItem | TextItem | BeadsItem | PaperItem;
+
+/** การวางรูปในช่อง: เลื่อน (สัดส่วนของช่อง -0.5..0.5) + ซูม (≥1 = เต็มช่องแบบ cover) */
+export interface PhotoFit {
+  panX: number;
+  panY: number;
+  zoom: number;
+}
+
+/** ช่องรูปที่มาจากแบบจัดรูป (ตำแหน่งตายตัวในแบบที่ล็อก) */
+export interface PhotoSlot {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  photoId: string | null;
+  fit: PhotoFit;
+}
+
+/** ข้อความในแบบ (ชื่อ/วันที่ใต้แถบรูป) แก้ข้อความได้ ย้ายไม่ได้ในแบบที่ล็อก */
+export interface TextSlot {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  /** ขนาดตัวอักษร (หน่วยออกแบบ) */
+  size: number;
+}
+
+/** เส้นตัด (ไม่พิมพ์ออกมา ใช้เตือนตอนแต่งและบอก NextCut) */
+export interface CutLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface Board {
+  layoutId: string;
+  orientation: Orientation;
+  /** id พื้นหลังทั้งบอร์ด (ชุดตั้งต้นหรือจากแพ็ก) */
+  background: string;
+  slots: PhotoSlot[];
+  texts: TextSlot[];
+  cuts: CutLine[];
+  /** แบบที่ตัดแบ่ง: ช่องรูปและข้อความย้ายไม่ได้ */
+  locked: boolean;
+  /** ชิ้นอิสระ ลำดับ = ชั้น (ท้ายสุดอยู่บนสุด) */
+  items: Item[];
+}

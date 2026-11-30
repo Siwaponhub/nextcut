@@ -1,0 +1,353 @@
+import { boardSize, frameCells } from "../model/board";
+import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
+import { getBackground, getSticker } from "./builtin";
+import { edgePoints } from "./paperEdge";
+
+/** รูปที่โหลดแล้ว (id → รูป) */
+export type PhotoSource = CanvasImageSource & { width: number; height: number };
+export type PhotoMap = Map<string, PhotoSource>;
+
+export interface DrawOptions {
+  /** พิกเซลต่อหน่วยออกแบบ (รวม devicePixelRatio แล้ว) */
+  pxPerUnit: number;
+  photos: PhotoMap;
+  /** ฟอนต์ที่โหลดแล้ว: หัวข้อ (Mitr) และเนื้อความ/ลายมือ (Mali) */
+  fonts: { head: string; body: string };
+  /** เส้นตัดและช่องว่าง (แสดงบนจอเท่านั้น ไม่พิมพ์) */
+  guides: boolean;
+  /** ชิ้นที่เลือก: เส้นประ + ป้ายชื่อ วาดชั้นบนสุดเสมอ (เห็นแม้ถูกชิ้นอื่นบัง) · cssPx = หน่วยบอร์ดต่อ 1 พิกเซล CSS */
+  selection?: { id: string; name: string; cssPx: number; warn?: boolean };
+}
+
+const INK = "#4A2B37";
+const EMPTY = "#E4ECF3";
+const EMPTY_FG = "#C5D5E3";
+
+// ---------- พื้นหลัง / ลาย ----------
+
+const patternCache = new Map<string, CanvasPattern>();
+
+/** ลายแบบปู (สร้างชิ้นลายที่ความละเอียดตรงกับจอ แล้วย่อกลับด้วย setTransform ให้คม) */
+export function patternFor(ctx: CanvasRenderingContext2D, id: string, pxPerUnit: number): CanvasPattern | string {
+  const bg = getBackground(id);
+  const key = `${bg.id}@${pxPerUnit.toFixed(3)}`;
+  const hit = patternCache.get(key);
+  if (hit) return hit;
+  const size = Math.max(1, Math.round(bg.tile * pxPerUnit));
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const tctx = c.getContext("2d");
+  if (!tctx) return "#FFF4E3";
+  tctx.scale(size / bg.tile, size / bg.tile);
+  bg.draw(tctx, bg.tile);
+  const p = ctx.createPattern(c, "repeat");
+  if (!p) return "#FFF4E3";
+  p.setTransform(new DOMMatrix().scale(bg.tile / size));
+  if (patternCache.size > 64) patternCache.clear();
+  patternCache.set(key, p);
+  return p;
+}
+
+// ---------- รูปในช่อง ----------
+
+/** วาดรูปแบบ cover ในกรอบ (x,y,w,h) ตามการเลื่อน/ซูม */
+function drawPhotoCover(ctx: CanvasRenderingContext2D, img: PhotoSource, x: number, y: number, w: number, h: number, fit: PhotoFit) {
+  const scale = Math.max(w / img.width, h / img.height) * Math.max(1, fit.zoom);
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  const maxX = (dw - w) / 2;
+  const maxY = (dh - h) / 2;
+  const cx = x + w / 2 - dw / 2 + Math.max(-maxX, Math.min(maxX, fit.panX * dw));
+  const cy = y + h / 2 - dh / 2 + Math.max(-maxY, Math.min(maxY, fit.panY * dh));
+  ctx.drawImage(img, cx, cy, dw, dh);
+}
+
+/** ช่องว่าง: พื้นอ่อน + รูปคน */
+function drawEmptyCell(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.fillStyle = EMPTY;
+  ctx.fillRect(x, y, w, h);
+  const r = Math.min(w, h) * 0.14;
+  ctx.fillStyle = EMPTY_FG;
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y + h * 0.42, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2, y + h * 0.42 + r * 2.7, r * 2, r * 1.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCell(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, photoId: string | null, fit: PhotoFit, o: DrawOptions) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.03);
+  ctx.clip();
+  const img = photoId ? o.photos.get(photoId) : undefined;
+  if (img) drawPhotoCover(ctx, img, x, y, w, h, fit);
+  else drawEmptyCell(ctx, x, y, w, h);
+  ctx.restore();
+}
+
+function drawSlot(ctx: CanvasRenderingContext2D, s: PhotoSlot, o: DrawOptions) {
+  drawCell(ctx, s.x, s.y, s.w, s.h, s.photoId, s.fit, o);
+}
+
+function drawTextSlot(ctx: CanvasRenderingContext2D, t: TextSlot, o: DrawOptions) {
+  if (!t.text.trim()) return;
+  ctx.save();
+  ctx.fillStyle = INK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${t.size}px ${o.fonts.body}`;
+  ctx.fillText(t.text, t.x + t.w / 2, t.y + t.h / 2, t.w);
+  ctx.restore();
+}
+
+// ---------- ชิ้นที่ลากได้ ----------
+
+function shadow(ctx: CanvasRenderingContext2D, o: DrawOptions, blur = 3, dy = 1.5, alpha = 0.22) {
+  ctx.shadowColor = `rgba(0,0,0,${alpha})`;
+  ctx.shadowBlur = blur * o.pxPerUnit;
+  ctx.shadowOffsetY = dy * o.pxPerUnit;
+}
+
+function noShadow(ctx: CanvasRenderingContext2D) {
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+}
+
+function drawFrame(ctx: CanvasRenderingContext2D, it: FrameItem, o: DrawOptions) {
+  shadow(ctx, o);
+  ctx.fillStyle = it.color;
+  ctx.fillRect(-it.w / 2, -it.h / 2, it.w, it.h);
+  noShadow(ctx);
+  frameCells(it).forEach((c, i) => drawCell(ctx, c.x, c.y, c.w, c.h, it.photos[i] ?? null, { panX: 0, panY: 0, zoom: 1 }, o));
+}
+
+function drawSticker(ctx: CanvasRenderingContext2D, it: Item & { kind: "sticker" }, o: DrawOptions) {
+  const st = getSticker(it.assetId);
+  const k = Math.min(it.w, it.h) / 100;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-50, -50);
+  st.parts.forEach((p, i) => {
+    const path = new Path2D(p.d);
+    if (i === 0) shadow(ctx, o, st.raised ? 4 : 2.5, st.raised ? 2 : 1.2, st.raised ? 0.28 : 0.2);
+    ctx.fillStyle = p.fill;
+    ctx.fill(path);
+    noShadow(ctx);
+    if (p.stroke) {
+      ctx.strokeStyle = p.stroke;
+      ctx.lineWidth = p.width ?? 3;
+      ctx.lineJoin = "round";
+      ctx.stroke(path);
+    }
+  });
+  ctx.restore();
+}
+
+function drawLabel(ctx: CanvasRenderingContext2D, it: Item & { kind: "label" }, o: DrawOptions) {
+  const { w, h } = it;
+  const r = h * 0.14;
+  const n = Math.max(3, Math.round(w / (r * 2.4)));
+  shadow(ctx, o);
+  ctx.fillStyle = it.fill;
+  ctx.beginPath();
+  ctx.rect(-w / 2, -h / 2, w, h);
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (w / n) * (i + 0.5);
+    ctx.moveTo(x + r, -h / 2);
+    ctx.arc(x, -h / 2, r, 0, Math.PI * 2);
+    ctx.moveTo(x + r, h / 2);
+    ctx.arc(x, h / 2, r, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  noShadow(ctx);
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.fillRect(-w / 2 + h * 0.18, -h / 2 + h * 0.16, w - h * 0.36, h * 0.68);
+  ctx.fillStyle = it.ink;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${h * 0.36}px ${o.fonts.body}`;
+  ctx.fillText(it.text, 0, h * 0.02, w - h * 0.5);
+}
+
+function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o: DrawOptions) {
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${it.h * 0.72}px ${o.fonts.body}`;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = it.h * 0.12;
+  ctx.strokeText(it.text, 0, 0, it.w);
+  ctx.fillStyle = it.color;
+  ctx.fillText(it.text, 0, 0, it.w);
+}
+
+const BEAD_COLORS = ["#FFFFFF", "#FFD6E0", "#CFE9FF", "#FFF1B8", "#DDF4E9"];
+
+function drawBeads(ctx: CanvasRenderingContext2D, it: Item & { kind: "beads" }, o: DrawOptions) {
+  const chars = [...it.text].slice(0, 12);
+  const d = Math.min(it.h, it.w / Math.max(1, chars.length));
+  const r = d * 0.42;
+  const start = -((chars.length - 1) * d) / 2;
+  ctx.strokeStyle = "rgba(74,43,55,0.5)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(start - r, 0);
+  ctx.lineTo(-start + r, 0);
+  ctx.stroke();
+  chars.forEach((ch, i) => {
+    const x = start + i * d;
+    shadow(ctx, o, 1.5, 0.8, 0.2);
+    ctx.fillStyle = BEAD_COLORS[i % BEAD_COLORS.length];
+    ctx.beginPath();
+    ctx.arc(x, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    noShadow(ctx);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(0.8, r * 0.16);
+    ctx.stroke();
+    ctx.fillStyle = "#2B1B22";
+    ctx.font = `700 ${r * 1.1}px ${o.fonts.head}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ch, x, r * 0.06);
+  });
+}
+
+function edgePath(pts: { x: number; y: number }[]): Path2D {
+  const p = new Path2D();
+  pts.forEach((pt, i) => (i ? p.lineTo(pt.x, pt.y) : p.moveTo(pt.x, pt.y)));
+  p.closePath();
+  return p;
+}
+
+function drawPaper(ctx: CanvasRenderingContext2D, it: PaperItem, o: DrawOptions) {
+  const sides = it.tornSides === "auto" ? { t: true, r: true, b: true, l: true } : it.tornSides;
+  let body: Path2D;
+  if (it.edge === "round") {
+    body = new Path2D();
+    body.roundRect(-it.w / 2, -it.h / 2, it.w, it.h, Math.min(10, it.w / 6));
+  } else {
+    // ชั้นเยื่อกระดาษ (ขาวนวล) ใต้ลาย ให้ขอบที่ขาดเห็นเป็นแถบขาว
+    if (it.edge === "torn") {
+      shadow(ctx, o, 2.5, 1.2, 0.2);
+      ctx.fillStyle = "#FFFDF8";
+      ctx.fill(edgePath(edgePoints(it.w, it.h, "torn", sides, 1.4, it.seed)));
+      noShadow(ctx);
+    }
+    body = edgePath(edgePoints(it.w, it.h, it.edge, sides, 4.2, it.seed + 3));
+  }
+  if (it.edge !== "torn") shadow(ctx, o, 2.5, 1.2, 0.2);
+  ctx.fillStyle = patternFor(ctx, it.bgId, o.pxPerUnit * it.s);
+  ctx.fill(body);
+  noShadow(ctx);
+}
+
+export function drawItem(ctx: CanvasRenderingContext2D, it: Item, o: DrawOptions) {
+  ctx.save();
+  ctx.translate(it.x, it.y);
+  ctx.rotate((it.rot * Math.PI) / 180);
+  ctx.scale(it.s, it.s);
+  switch (it.kind) {
+    case "polaroid":
+    case "strip":
+      drawFrame(ctx, it, o);
+      break;
+    case "sticker":
+      drawSticker(ctx, it, o);
+      break;
+    case "label":
+      drawLabel(ctx, it, o);
+      break;
+    case "text":
+      drawText(ctx, it, o);
+      break;
+    case "beads":
+      drawBeads(ctx, it, o);
+      break;
+    case "paper":
+      drawPaper(ctx, it, o);
+      break;
+  }
+  ctx.restore();
+}
+
+/**
+ * วาดบอร์ดทั้งใบ: พื้นหลัง → ช่องรูปของแบบ → ข้อความของแบบ → ชิ้นอิสระตามชั้น → (เส้นตัด เฉพาะบนจอ)
+ * ctx ต้องตั้งให้ 1 หน่วย = pxPerUnit พิกเซลไว้แล้ว
+ */
+export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOptions) {
+  const { w, h } = boardSize(board.orientation);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
+  ctx.fillStyle = patternFor(ctx, board.background, o.pxPerUnit);
+  ctx.fillRect(0, 0, w, h);
+  board.slots.forEach((s) => drawSlot(ctx, s, o));
+  board.texts.forEach((t) => drawTextSlot(ctx, t, o));
+  board.items.forEach((it) => drawItem(ctx, it, o));
+  if (o.guides) {
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = "rgba(74,43,55,0.55)";
+    ctx.lineWidth = 1.2;
+    board.cuts.forEach((c) => {
+      ctx.beginPath();
+      ctx.moveTo(c.x1, c.y1);
+      ctx.lineTo(c.x2, c.y2);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  }
+  if (o.selection) {
+    const selId = o.selection.id;
+    const item = board.items.find((it) => it.id === selId);
+    const slot = item ? undefined : board.slots.find((sl) => sl.id === selId);
+    // ช่องรูปของแบบ: วาดเหมือนชิ้นที่ไม่หมุน (กึ่งกลาง + ขนาดช่อง)
+    const target = item ?? (slot ? ({ x: slot.x + slot.w / 2, y: slot.y + slot.h / 2, w: slot.w, h: slot.h, s: 1, rot: 0 } as Item) : null);
+    if (target) drawSelection(ctx, target, o.selection, w);
+  }
+  ctx.restore();
+}
+
+/** เส้นประรอบชิ้นที่เลือก + ป้ายชื่อเหนือชิ้น (ถ้าชิดขอบบนย้ายไปใต้ชิ้น) */
+function drawSelection(ctx: CanvasRenderingContext2D, it: Item, sel: NonNullable<DrawOptions["selection"]>, boardW: number) {
+  const px = sel.cssPx;
+  const color = sel.warn ? "#C2382D" : "#FF5C8A";
+  ctx.save();
+  ctx.translate(it.x, it.y);
+  ctx.rotate((it.rot * Math.PI) / 180);
+  const hw = (it.w * it.s) / 2 + 4 * px;
+  const hh = (it.h * it.s) / 2 + 4 * px;
+  ctx.lineWidth = 2 * px;
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.strokeRect(-hw, -hh, hw * 2, hh * 2);
+  ctx.setLineDash([5 * px, 4 * px]);
+  ctx.strokeStyle = color;
+  ctx.strokeRect(-hw, -hh, hw * 2, hh * 2);
+  ctx.restore();
+
+  // ป้ายชื่อ (ไม่หมุนตามชิ้น อ่านง่าย)
+  const r = (it.rot * Math.PI) / 180;
+  const ext = (Math.abs(Math.cos(r)) * it.h * it.s + Math.abs(Math.sin(r)) * it.w * it.s) / 2;
+  const fs = 11 * px;
+  ctx.save();
+  ctx.font = `600 ${fs}px sans-serif`;
+  const tw = ctx.measureText(sel.name).width + 16 * px;
+  const th = 20 * px;
+  let ty = it.y - ext - 10 * px - th;
+  if (ty < 2 * px) ty = it.y + ext + 10 * px;
+  const tx = Math.min(Math.max(it.x - tw / 2, 2 * px), boardW - tw - 2 * px);
+  ctx.fillStyle = sel.warn ? color : "#4A2B37";
+  ctx.beginPath();
+  ctx.roundRect(tx, ty, tw, th, th / 2);
+  ctx.fill();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(sel.name, tx + tw / 2, ty + th / 2 + px * 0.5);
+  ctx.restore();
+}

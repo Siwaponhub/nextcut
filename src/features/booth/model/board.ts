@@ -1,0 +1,318 @@
+import { getLayout, paperInches, UNITS_PER_INCH, type LayoutDef } from "./layouts";
+import type { Board, CutLine, FrameItem, Item, ItemKind, Orientation, PhotoSlot, Point, Size, Transform } from "./types";
+
+/** ส่งออก PNG ที่สเกลนี้ = 300 dpi (75 หน่วย/นิ้ว × 4) */
+export const EXPORT_SCALE = 4;
+export const MIN_SCALE = 0.3;
+export const MAX_SCALE = 2.5;
+
+let seq = 0;
+/** id สั้นที่ไม่ซ้ำในเครื่อง */
+export function uid(prefix: string): string {
+  seq += 1;
+  return `${prefix}${Date.now().toString(36)}${seq.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+}
+
+export function boardSize(o: Orientation): Size {
+  const p = paperInches(o);
+  return { w: p.w * UNITS_PER_INCH, h: p.h * UNITS_PER_INCH };
+}
+
+const u = (inch: number) => Math.round(inch * UNITS_PER_INCH * 100) / 100;
+
+/** ขนาดฐานของแต่ละชนิดชิ้น (หน่วยออกแบบ) */
+export const BASE_SIZE: Record<ItemKind, Size> = {
+  sticker: { w: 42, h: 42 },
+  polaroid: { w: 84, h: 100 },
+  strip: { w: 58, h: 142 },
+  label: { w: 116, h: 36 },
+  text: { w: 128, h: 32 },
+  beads: { w: 98, h: 28 },
+  paper: { w: 170, h: 120 },
+};
+
+/** สร้างบอร์ดเปล่าจากแบบจัดรูป */
+export function createBoard(layoutId: string, background = "cream"): Board {
+  const l: LayoutDef = getLayout(layoutId);
+  const board: Board = {
+    layoutId: l.id,
+    orientation: l.orientation,
+    background,
+    slots: l.cells.map(([x, y, w, h], i) => ({
+      id: `slot${i + 1}`,
+      x: u(x),
+      y: u(y),
+      w: u(w),
+      h: u(h),
+      photoId: null,
+      fit: { panX: 0, panY: 0, zoom: 1 },
+    })),
+    texts: l.texts.map((t, i) => ({ id: `text${i + 1}`, x: u(t.rect[0]), y: u(t.rect[1]), w: u(t.rect[2]), h: u(t.rect[3]), text: t.text, size: u(t.size) })),
+    cuts: l.cuts.map(([x1, y1, x2, y2]) => ({ x1: u(x1), y1: u(y1), x2: u(x2), y2: u(y2) })),
+    locked: l.group === "cut",
+    items: [],
+  };
+  if (l.free) {
+    // คอลลาจเริ่มด้วยกรอบรูปสองชิ้นให้ใส่รูปได้ทันที
+    const { w, h } = boardSize(l.orientation);
+    board.items = [
+      { ...newFrame("strip"), x: w * 0.26, y: h * 0.4, rot: -4 },
+      { ...newFrame("polaroid"), x: w * 0.68, y: h * 0.3, rot: 5 },
+    ];
+  }
+  return board;
+}
+
+function newFrame(kind: "polaroid" | "strip"): FrameItem {
+  const b = BASE_SIZE[kind];
+  return { id: uid("it_"), kind, x: 0, y: 0, s: 1, rot: 0, w: b.w, h: b.h, photos: kind === "strip" ? [null, null, null, null] : [null], color: "#ffffff" };
+}
+
+/** สร้างชิ้นใหม่วางกลางบอร์ด (เลื่อนเล็กน้อยไม่ให้ทับตรงกับชิ้นที่เพิ่งวาง) */
+export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind }): Item {
+  const { w, h } = boardSize(board.orientation);
+  const n = board.items.length % 5;
+  const base = BASE_SIZE[init.kind];
+  const pos: Transform = { x: w / 2 + (n - 2) * 8, y: h / 2 + (n - 2) * 8, s: 1, rot: 0 };
+  const common = { id: uid("it_"), ...pos, w: base.w, h: base.h };
+  const { kind, ...rest } = init;
+  switch (kind) {
+    case "sticker":
+      return { ...common, kind, assetId: "star", ...rest } as Item;
+    case "polaroid":
+    case "strip":
+      return { ...newFrame(kind), ...pos, ...rest } as Item;
+    case "label":
+      return { ...common, kind, text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45", ...rest } as Item;
+    case "text":
+      return { ...common, kind, text: "our day ♡", font: "Mali", color: "#ffffff", ...rest } as Item;
+    case "beads":
+      return { ...common, kind, text: "BFF♡", ...rest } as Item;
+    case "paper":
+      return { ...common, kind, bgId: "dots-pink", edge: "torn", tornSides: { t: true, r: true, b: true, l: true }, seed: Math.floor(Math.random() * 1e6), ...rest } as Item;
+  }
+}
+
+export function clampScale(s: number): number {
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+}
+
+/** มุมให้อยู่ใน -180..180 */
+export function wrapDeg(d: number): number {
+  return ((((d + 180) % 360) + 360) % 360) - 180;
+}
+
+/** ปรับตำแหน่ง/สเกล/มุม: จุดกึ่งกลางต้องอยู่บนบอร์ด สเกลอยู่ในช่วงที่กำหนด */
+export function applyTransform(board: Board, id: string, t: Partial<Transform>): Board {
+  const { w, h } = boardSize(board.orientation);
+  return {
+    ...board,
+    items: board.items.map((it) =>
+      it.id !== id
+        ? it
+        : {
+            ...it,
+            x: Math.min(w, Math.max(0, t.x ?? it.x)),
+            y: Math.min(h, Math.max(0, t.y ?? it.y)),
+            s: clampScale(t.s ?? it.s),
+            rot: wrapDeg(t.rot ?? it.rot),
+          },
+    ),
+  };
+}
+
+export function addItem(board: Board, item: Item): Board {
+  return { ...board, items: [...board.items, item] };
+}
+
+export function removeItem(board: Board, id: string): Board {
+  return { ...board, items: board.items.filter((it) => it.id !== id) };
+}
+
+/** ทำซ้ำ: วางสำเนาเลื่อนลงขวาเล็กน้อยไว้บนสุด */
+export function duplicateItem(board: Board, id: string): { board: Board; newId: string | null } {
+  const src = board.items.find((it) => it.id === id);
+  if (!src) return { board, newId: null };
+  const copy = { ...src, id: uid("it_"), x: src.x + 12, y: src.y + 12 } as Item;
+  return { board: applyTransform(addItem(board, copy), copy.id, {}), newId: copy.id };
+}
+
+export function bringToFront(board: Board, id: string): Board {
+  const it = board.items.find((x) => x.id === id);
+  return it ? { ...board, items: [...board.items.filter((x) => x.id !== id), it] } : board;
+}
+
+export function sendToBack(board: Board, id: string): Board {
+  const it = board.items.find((x) => x.id === id);
+  return it ? { ...board, items: [it, ...board.items.filter((x) => x.id !== id)] } : board;
+}
+
+/** แปลงจุดบนบอร์ดเข้าพิกัดของชิ้น (ลบตำแหน่ง → หมุนย้อน → หารสเกล) */
+export function toLocal(it: Transform, p: Point): Point {
+  const r = (-it.rot * Math.PI) / 180;
+  const dx = p.x - it.x;
+  const dy = p.y - it.y;
+  return { x: (dx * Math.cos(r) - dy * Math.sin(r)) / it.s, y: (dx * Math.sin(r) + dy * Math.cos(r)) / it.s };
+}
+
+export function hitItem(it: Item, p: Point, pad = 0): boolean {
+  const l = toLocal(it, p);
+  return Math.abs(l.x) <= it.w / 2 + pad && Math.abs(l.y) <= it.h / 2 + pad;
+}
+
+/** ชิ้นบนสุดที่โดนจุดแตะ (ให้ชิ้นเล็กมีพื้นที่แตะเผื่อ) */
+export function hitTest(board: Board, p: Point): Item | null {
+  for (let i = board.items.length - 1; i >= 0; i--) {
+    const it = board.items[i];
+    const small = Math.min(it.w, it.h) * it.s < 30;
+    if (hitItem(it, p, small ? 10 / it.s : 0)) return it;
+  }
+  return null;
+}
+
+/** มุมทั้งสี่ของชิ้นบนบอร์ด */
+export function itemCorners(it: Item): Point[] {
+  const r = (it.rot * Math.PI) / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  return [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].map(([sx, sy]) => {
+    const lx = (sx * it.w * it.s) / 2;
+    const ly = (sy * it.h * it.s) / 2;
+    return { x: it.x + lx * c - ly * s, y: it.y + lx * s + ly * c };
+  });
+}
+
+/** ชิ้นนี้ทับเส้นตัดไหม (มุมอยู่คนละฝั่งของเส้นตรงช่วงที่เส้นพาดผ่าน) */
+export function crossesCut(it: Item, cuts: CutLine[]): boolean {
+  const corners = itemCorners(it);
+  return cuts.some((c) => {
+    if (c.x1 === c.x2) {
+      const xs = corners.map((p) => p.x);
+      const ys = corners.map((p) => p.y);
+      return Math.min(...xs) < c.x1 && Math.max(...xs) > c.x1 && Math.max(...ys) > Math.min(c.y1, c.y2) && Math.min(...ys) < Math.max(c.y1, c.y2);
+    }
+    const ys = corners.map((p) => p.y);
+    const xs = corners.map((p) => p.x);
+    return Math.min(...ys) < c.y1 && Math.max(...ys) > c.y1 && Math.max(...xs) > Math.min(c.x1, c.x2) && Math.min(...xs) < Math.max(c.x1, c.x2);
+  });
+}
+
+const KIND_NAME: Record<ItemKind, string> = {
+  sticker: "สติ๊กเกอร์",
+  polaroid: "โพลารอยด์",
+  strip: "แถบรูป",
+  label: "ป้าย",
+  text: "ข้อความ",
+  beads: "ลูกปัด",
+  paper: "กระดาษลาย",
+};
+
+/**
+ * ชื่อที่แสดงของแต่ละชิ้น (ป้ายเหนือชิ้นที่เลือก / รายการชิ้นบนบอร์ด)
+ * ชื่อซ้ำกันใส่เลขต่อท้ายตามลำดับชั้น เช่น "หัวใจ 2"
+ */
+export function itemNames(board: Board, stickerName: (assetId: string) => string = (id) => id): Map<string, string> {
+  const base = board.items.map((it) => (it.kind === "sticker" ? stickerName(it.assetId) : KIND_NAME[it.kind]));
+  const total = new Map<string, number>();
+  base.forEach((n) => total.set(n, (total.get(n) ?? 0) + 1));
+  const seen = new Map<string, number>();
+  const out = new Map<string, string>();
+  board.items.forEach((it, i) => {
+    const n = base[i];
+    const k = (seen.get(n) ?? 0) + 1;
+    seen.set(n, k);
+    out.set(it.id, (total.get(n) ?? 0) > 1 ? `${n} ${k}` : n);
+  });
+  return out;
+}
+
+/** ช่องรูปในกรอบรูปที่ลากได้ เป็นพิกัดของชิ้น (กึ่งกลาง 0,0 ก่อนสเกล) เรียงตามลำดับ photos */
+export function frameCells(it: { kind: "polaroid" | "strip"; w: number; h: number }): { x: number; y: number; w: number; h: number }[] {
+  if (it.kind === "polaroid") {
+    const m = it.w * 0.07;
+    const side = it.w - 2 * m;
+    return [{ x: -it.w / 2 + m, y: -it.h / 2 + m, w: side, h: side }];
+  }
+  const m = it.w * 0.09;
+  const gap = m * 0.8;
+  const footer = it.h * 0.11;
+  const ch = (it.h - m - footer - 3 * gap) / 4;
+  return Array.from({ length: 4 }, (_, i) => ({ x: -it.w / 2 + m, y: -it.h / 2 + m + i * (ch + gap), w: it.w - 2 * m, h: ch }));
+}
+
+/** id รูปทั้งหมดที่บอร์ดใช้ (ช่องของแบบ + กรอบรูปที่ลากได้) ไม่ซ้ำ ตามลำดับที่เจอ */
+export function referencedPhotoIds(board: Board): string[] {
+  const ids = [
+    ...board.slots.map((s) => s.photoId),
+    ...board.items.flatMap((it) => (it.kind === "polaroid" || it.kind === "strip" ? it.photos : [])),
+  ].filter((x): x is string => !!x);
+  return [...new Set(ids)];
+}
+
+/** ช่องรูปของแบบที่โดนจุดแตะ (ใช้เมื่อไม่โดนชิ้นอิสระ) */
+export function hitSlot(board: Board, p: Point): PhotoSlot | null {
+  return board.slots.find((s) => p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h) ?? null;
+}
+
+/** ใส่/เปลี่ยน/เอารูปออกจากช่อง (เปลี่ยนรูปแล้วรีเซ็ตการเลื่อน/ซูม) */
+export function setSlotPhoto(board: Board, slotId: string, photoId: string | null): Board {
+  return { ...board, slots: board.slots.map((s) => (s.id === slotId ? { ...s, photoId, fit: { panX: 0, panY: 0, zoom: 1 } } : s)) };
+}
+
+export function setSlotFit(board: Board, slotId: string, fit: PhotoSlot["fit"]): Board {
+  return { ...board, slots: board.slots.map((s) => (s.id === slotId ? { ...s, fit } : s)) };
+}
+
+/** ใส่รูปลงกรอบรูปที่ลากได้: เติมช่องว่างก่อน ถ้าเต็มแล้วแทนที่ตั้งแต่ช่องแรก */
+export function fillFrame(board: Board, itemId: string, photoIds: string[]): Board {
+  return {
+    ...board,
+    items: board.items.map((it) => {
+      if (it.id !== itemId || (it.kind !== "polaroid" && it.kind !== "strip")) return it;
+      const queue = [...photoIds];
+      const hasEmpty = it.photos.some((p) => p === null);
+      const photos = it.photos.map((p) => ((hasEmpty ? p === null : true) && queue.length ? queue.shift()! : p));
+      return { ...it, photos };
+    }),
+  };
+}
+
+/** จำนวนช่องรูปทั้งหมด (ช่องของแบบ + ช่องในกรอบรูปที่ลากได้) */
+export function photoCapacity(board: Board): number {
+  return board.slots.length + board.items.reduce((n, it) => n + (it.kind === "polaroid" || it.kind === "strip" ? it.photos.length : 0), 0);
+}
+
+/**
+ * เติมรูปลงช่องว่างตามลำดับ (ช่องของแบบก่อน แล้วกรอบรูปตามลำดับชั้น) · คืนบอร์ดใหม่และจำนวนรูปที่ใส่ได้
+ */
+export function fillPhotos(board: Board, photoIds: string[]): { board: Board; placed: number } {
+  const queue = [...photoIds];
+  const slots = board.slots.map((sl) => (sl.photoId === null && queue.length ? { ...sl, photoId: queue.shift()!, fit: { panX: 0, panY: 0, zoom: 1 } } : sl));
+  const items = board.items.map((it) => {
+    if (it.kind !== "polaroid" && it.kind !== "strip") return it;
+    const photos = it.photos.map((p) => (p === null && queue.length ? queue.shift()! : p));
+    return { ...it, photos };
+  });
+  return { board: { ...board, slots, items }, placed: photoIds.length - queue.length };
+}
+
+/**
+ * สลับแนวบอร์ด (เฉพาะแบบอิสระ) เทียบตำแหน่งชิ้นตามสัดส่วนใหม่
+ * แบบที่มีช่องตายตัวกำหนดแนวไว้แล้ว เปลี่ยนแนว = เลือกแบบอื่น
+ */
+export function toggleOrientation(board: Board): Board {
+  if (board.slots.length || board.texts.length) return board;
+  const from = boardSize(board.orientation);
+  const orientation: Orientation = board.orientation === "portrait" ? "landscape" : "portrait";
+  const to = boardSize(orientation);
+  return {
+    ...board,
+    orientation,
+    items: board.items.map((it) => ({ ...it, x: (it.x / from.w) * to.w, y: (it.y / from.h) * to.h })),
+  };
+}

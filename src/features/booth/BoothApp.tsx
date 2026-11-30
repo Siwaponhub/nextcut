@@ -1,8 +1,49 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { BoardCanvas } from "./canvas/BoardCanvas";
+import { getSticker } from "./canvas/builtin";
+import type { PhotoMap } from "./canvas/draw";
+import {
+  addItem,
+  applyTransform,
+  bringToFront,
+  createBoard,
+  createItem,
+  crossesCut,
+  duplicateItem,
+  fillFrame,
+  fillPhotos,
+  hitSlot,
+  hitTest,
+  itemNames,
+  photoCapacity,
+  referencedPhotoIds,
+  removeItem,
+  sendToBack,
+  setSlotFit,
+  setSlotPhoto,
+} from "./model/board";
+import { canRedo, canUndo, commit, createHistory, end, redo, replace, undo } from "./model/history";
+import { getLayout } from "./model/layouts";
+import type { Board, Point } from "./model/types";
+import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, savePhoto, type FlowStep } from "./persist/boardStorage";
+import { loadPhotos, pickImageFiles } from "./photos";
+import { BackgroundPicker } from "./ui/BackgroundPicker";
+import { ItemPanel, type ItemAction } from "./ui/ItemPanel";
+import { LayersPanel, ThumbStrip } from "./ui/LayersPanel";
+import { LayoutPicker } from "./ui/LayoutPicker";
+import { PhotoStep } from "./ui/PhotoStep";
+import { Showcase } from "./ui/Showcase";
+import { SlotPanel } from "./ui/SlotPanel";
+import { Tray } from "./ui/Tray";
+import { pushRecent, readRecent, type TrayEntry } from "./ui/trayCatalog";
 import { useBoothSession } from "./session";
 import s from "./booth.module.css";
+
+/** จอกว้างแนวนอน (แท็บเล็ต): บอร์ดซ้าย แผงขวา */
+const MQ_WIDE = "(min-width: 900px) and (orientation: landscape)";
 
 /** เวลาที่เหลือแบบ ม:วว (แสดงเฉพาะ session ที่ตั้งเวลา) */
 function useRemaining(endsAt: number | null): string | null {
@@ -17,33 +58,230 @@ function useRemaining(endsAt: number | null): string | null {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
+type Panel = "none" | "tray" | "bg" | "layers";
+
+const Icon = ({ d }: { d: string[] }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {d.map((p) => (
+      <path key={p} d={p} />
+    ))}
+  </svg>
+);
+
 /**
- * แอปแต่งรูปฝั่งลูกค้า (ส่วน B) · ขั้น S0: โครงหน้าและการต่อสัญญากับ session
- * ตัวบอร์ด แพด ถาด ฯลฯ จะมาแทนกล่อง placeholder ใน S1–S8
+ * แอปแต่งรูปฝั่งลูกค้า (ส่วน B): เลือกแบบ → เลือกรูป → แต่ง → เสร็จ
+ * งานบันทึกในเครื่องอัตโนมัติ (S6) · ส่งออก PNG จริงมาใน S8
  */
 export default function BoothApp() {
   const session = useBoothSession();
   const remaining = useRemaining(session.endsAt);
-  const [dirty, setDirty] = useState(false);
+  const wide = useMediaQuery(MQ_WIDE);
+  const [step, setStep] = useState<FlowStep>("layout");
+  const [layoutId, setLayoutId] = useState("strips-2x4");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [hist, setHist] = useState(() => createHistory<Board>(createBoard("strips-2x4")));
+  const board = hist.present;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>("none");
+  const [preview, setPreview] = useState(false);
+  const [recent, setRecent] = useState<string[]>(() => readRecent());
+  const [photos, setPhotos] = useState<PhotoMap>(() => new Map());
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const storageKey = session.storageKey;
 
-  /** จำลองการเซฟรูป: ตรวจสิทธิ์ก่อน แล้วแจ้ง session (ของจริงคือส่งออก PNG ใน S8) */
+  // ---------- เปิดงานเดิม / บันทึกอัตโนมัติ ----------
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        void pruneOldSessions(storageKey).catch(() => undefined);
+        const saved = await loadBoard(storageKey);
+        if (!saved || !alive) return;
+        const blobs = await loadPhotoBlobs(storageKey, referencedPhotoIds(saved.board));
+        const bitmaps = new Map<string, ImageBitmap>();
+        for (const [id, blob] of blobs) {
+          try {
+            bitmaps.set(id, await createImageBitmap(blob));
+          } catch {
+            // รูปเสีย: ปล่อยช่องว่าง
+          }
+        }
+        if (!alive) return;
+        setPhotos((m) => new Map([...m, ...bitmaps]));
+        setHist(createHistory(saved.board));
+        setLayoutId(saved.layoutId);
+        setStep(saved.step ?? "edit");
+        void prunePhotos(storageKey, saved.board).catch(() => undefined);
+      } catch (e) {
+        console.warn("เปิดงานเดิมไม่ได้", e);
+      } finally {
+        if (alive) setRestored(true);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [storageKey]);
+
+  const hasBoard = step === "edit" || step === "done";
+  const latest = useRef({ board, layoutId, step });
+  useEffect(() => {
+    latest.current = { board, layoutId, step };
+    if (!restored || !hasBoard) return;
+    const t = window.setTimeout(() => void saveBoard(storageKey, board, layoutId, step).catch((e) => console.warn("บันทึกงานไม่ได้", e)), 400);
+    return () => window.clearTimeout(t);
+  }, [board, layoutId, step, restored, hasBoard, storageKey]);
+  useEffect(() => {
+    if (!restored) return;
+    const flush = () => {
+      const l = latest.current;
+      if (document.visibilityState === "hidden" && (l.step === "edit" || l.step === "done")) void saveBoard(storageKey, l.board, l.layoutId, l.step).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [restored, storageKey]);
+
+  // ---------- การแก้ + ประวัติ ----------
+  const markEdited = () => {
+    session.reportDirty(true);
+  };
+  const change = (fn: (b: Board) => Board) => {
+    setHist((h) => commit(h, fn(h.present)));
+    markEdited();
+  };
+  const live = (fn: (b: Board) => Board) => setHist((h) => replace(h, fn(h.present)));
+  const settle = () => {
+    setHist((h) => end(h));
+    markEdited();
+  };
+
+  const flash = (msg: string) => {
+    setNotice(msg);
+    window.setTimeout(() => setNotice((m) => (m === msg ? null : m)), 2600);
+  };
+
+  /** เลือกรูปจากเครื่อง (ต้องเรียกจากการแตะโดยตรง) · คืน id ที่โหลดสำเร็จ */
+  const pickAndLoad = async (multiple: boolean): Promise<string[]> => {
+    const files = await pickImageFiles(multiple);
+    if (!files.length) return [];
+    setLoading(true);
+    try {
+      const { photos: added, failed } = await loadPhotos(files);
+      if (failed) flash(added.length ? `มี ${failed} ไฟล์ที่เปิดไม่ได้` : "เปิดรูปไม่ได้ ลองเลือกรูปอื่น");
+      setPhotos((m) => {
+        const next = new Map(m);
+        added.forEach((p) => next.set(p.id, p.bitmap));
+        return next;
+      });
+      added.forEach((p) => void savePhoto(storageKey, p.id, p.blob).catch((e) => console.warn("เก็บรูปไม่ได้", e)));
+      return added.map((p) => p.id);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const pickInto = async (target: { slotId: string } | { frameId: string } | null) => {
+    const ids = await pickAndLoad(!(target && "slotId" in target));
+    if (!ids.length) return;
+    if (target && "slotId" in target) change((b) => setSlotPhoto(b, target.slotId, ids[0]));
+    else if (target && "frameId" in target) change((b) => fillFrame(b, target.frameId, ids));
+    else {
+      const placed = fillPhotos(board, ids).placed;
+      change((b) => fillPhotos(b, ids).board);
+      if (placed < ids.length) flash(`ใส่ได้ ${placed} รูป ช่องเต็มแล้ว (เลือกมา ${ids.length})`);
+    }
+  };
+
+  /** สร้างบอร์ดจากแบบที่เลือก แล้วเติมรูปตามลำดับ */
+  const startBoard = (ids: string[]) => {
+    const l = getLayout(layoutId);
+    let b = createBoard(layoutId, l.free ? "gingham-blue" : "cream");
+    if (ids.length) b = fillPhotos(b, ids).board;
+    setHist(createHistory(b));
+    setSelectedId(null);
+    setPanel("none");
+    setStep("edit");
+    markEdited();
+  };
+
+  // ---------- ตัวเลือกบนบอร์ด ----------
+  const selected = board.items.find((it) => it.id === selectedId) ?? null;
+  const selectedSlot = selected ? null : board.slots.find((sl) => sl.id === selectedId) ?? null;
+  const slotIndex = selectedSlot ? board.slots.indexOf(selectedSlot) + 1 : 0;
+  const names = useMemo(() => itemNames(board, (id) => getSticker(id).name), [board]);
+  const crossing = !!selected && board.locked && crossesCut(selected, board.cuts);
+  const selectionName = selected ? names.get(selected.id) ?? "" : selectedSlot ? `ช่อง ${slotIndex}` : "";
+  const filled =
+    board.slots.filter((sl) => sl.photoId).length +
+    board.items.reduce((n, it) => n + (it.kind === "polaroid" || it.kind === "strip" ? it.photos.filter(Boolean).length : 0), 0);
+  const capacity = photoCapacity(board);
+
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    setPanel("none");
+  };
+  const onBoardTap = (p: Point) => select(hitTest(board, p)?.id ?? hitSlot(board, p)?.id ?? null);
+
+  const onItemAction = (a: ItemAction) => {
+    if (!selected) return;
+    if (a === "done") return select(null);
+    if (a === "front") change((b) => bringToFront(b, selected.id));
+    else if (a === "back") change((b) => sendToBack(b, selected.id));
+    else if (a === "delete") {
+      change((b) => removeItem(b, selected.id));
+      select(null);
+    } else if (a === "duplicate") {
+      const r = duplicateItem(board, selected.id);
+      change(() => r.board);
+      setSelectedId(r.newId);
+    }
+  };
+
+  const onTrayPick = (e: TrayEntry) => {
+    const item = createItem(board, e.init);
+    change((b) => addItem(b, item));
+    setRecent((r) => pushRecent(r, e.key));
+    select(item.id);
+  };
+
+  /** จำลองการเซฟรูป: ตรวจสิทธิ์ก่อน แล้วแจ้ง session (ส่งออก PNG จริงใน S8) */
   const save = async () => {
     setSaving(true);
     try {
       if (!(await session.authorizeExport())) return;
-      setDirty(false);
       session.reportSaved();
+      flash("บันทึกแล้ว (ไฟล์ PNG จริงมาในขั้นถัดไป)");
     } finally {
       setSaving(false);
     }
   };
 
-  const markEdited = () => {
-    setDirty(true);
-    session.reportDirty(true);
-  };
+  const closingDialog =
+    session.state === "closing" ? (
+      <div className={s.scrim} role="alertdialog" aria-modal="true" aria-labelledby="closing-title">
+        <div className={s.dialog}>
+          <h2 id="closing-title" className={s.title}>
+            ร้านกำลังจะปิด session
+          </h2>
+          <p className={s.sub}>กรุณาบันทึกรูปภาพก่อน ถ้าไม่บันทึก งานที่ยังไม่ได้เซฟจะหายไป</p>
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={save} disabled={saving} autoFocus>
+            บันทึกรูปเลย
+          </button>
+          <button type="button" className={s.btn} onClick={session.finish}>
+            ไม่บันทึก จบเลย
+          </button>
+        </div>
+      </div>
+    ) : null;
 
+  // ---------- หน้าจอ ----------
   if (session.state === "ended") {
     return (
       <main className={s.page}>
@@ -55,46 +293,246 @@ export default function BoothApp() {
     );
   }
 
+  if (!restored) {
+    return (
+      <main className={s.page}>
+        <div className={s.endCard}>
+          <p className={s.sub}>กำลังเปิดงาน…</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (step === "layout") {
+    return (
+      <main className={s.page}>
+        <LayoutPicker value={layoutId} onChange={setLayoutId} onNext={() => setStep("photos")} />
+        {closingDialog}
+      </main>
+    );
+  }
+
+  if (step === "photos") {
+    return (
+      <main className={s.page}>
+        <PhotoStep
+          capacity={photoCapacity(createBoard(layoutId))}
+          picked={picked}
+          photos={photos}
+          loading={loading}
+          onAdd={async () => {
+            const ids = await pickAndLoad(true);
+            if (ids.length) setPicked((p) => [...p, ...ids]);
+          }}
+          onRemove={(id) => setPicked((p) => p.filter((x) => x !== id))}
+          onBack={() => setStep("layout")}
+          onSkip={() => startBoard([])}
+          onNext={() => startBoard(picked)}
+        />
+        {notice && (
+          <p className={s.toast} role="status">
+            {notice}
+          </p>
+        )}
+        {closingDialog}
+      </main>
+    );
+  }
+
+  if (step === "done") {
+    return (
+      <main className={s.page}>
+        <Showcase
+          board={board}
+          photos={photos}
+          title="เสร็จแล้ว น่ารักมาก"
+          sub="เซฟเก็บไว้ แล้วส่งให้พนักงานพิมพ์ได้เลย · ไฟล์ 4×6 นิ้ว (1200×1800 px)"
+          actions={
+            <>
+              <button type="button" className={s.btn} onClick={() => setStep("edit")}>
+                แต่งต่อ
+              </button>
+              <button type="button" className={`${s.btn} ${s.primary}`} onClick={save} disabled={saving}>
+                {saving ? "กำลังเซฟ…" : "เซฟรูปลงเครื่อง"}
+              </button>
+            </>
+          }
+        />
+        {notice && (
+          <p className={`${s.toast} ${s.toastTop}`} role="status">
+            {notice}
+          </p>
+        )}
+        {closingDialog}
+      </main>
+    );
+  }
+
+  // ---------- แต่ง ----------
+  const strip = (
+    <ThumbStrip
+      items={board.items}
+      names={names}
+      photos={photos}
+      selectedId={selectedId}
+      onSelect={setSelectedId}
+      onAll={() => {
+        setSelectedId(null);
+        setPanel("layers");
+      }}
+    />
+  );
+
+  // บนแท็บเล็ต ถ้าไม่ได้เลือกอะไรและไม่ได้เปิดแผงอื่น ให้ถาดเปิดค้างไว้ในแผงขวา
+  const effectivePanel: Panel = panel === "none" && wide && !selected && !selectedSlot ? "tray" : panel;
+
+  let side: React.ReactNode;
+  if (effectivePanel === "layers") {
+    side = <LayersPanel items={board.items} names={names} photos={photos} selectedId={selectedId} onSelect={(id) => select(id)} onClose={() => setPanel("none")} />;
+  } else if (effectivePanel === "tray") {
+    side = <Tray recent={recent} onPick={onTrayPick} onClose={wide ? undefined : () => setPanel("none")} />;
+  } else if (effectivePanel === "bg") {
+    side = <BackgroundPicker value={board.background} onPick={(id) => change((b) => ({ ...b, background: id }))} onClose={() => setPanel("none")} />;
+  } else if (selectedSlot) {
+    side = (
+      <SlotPanel
+        slot={selectedSlot}
+        name={selectionName}
+        photos={photos}
+        onFit={(fit) => live((b) => setSlotFit(b, selectedSlot.id, fit))}
+        onGestureEnd={settle}
+        onPick={() => pickInto({ slotId: selectedSlot.id })}
+        onRemove={() => change((b) => setSlotPhoto(b, selectedSlot.id, null))}
+        onDone={() => select(null)}
+      />
+    );
+  } else if (selected) {
+    side = (
+      <>
+        {crossing && (
+          <p className={s.warn} role="status">
+            ทับเส้นตัด ชิ้นนี้จะโดนตัดครึ่งตอนร้านตัดแบ่ง
+          </p>
+        )}
+        <ItemPanel
+          item={selected}
+          name={names.get(selected.id) ?? ""}
+          photos={photos}
+          strip={strip}
+          onChange={(t) => live((b) => applyTransform(b, selected.id, t))}
+          onGestureEnd={settle}
+          onAction={onItemAction}
+          onAddPhotos={selected.kind === "polaroid" || selected.kind === "strip" ? () => pickInto({ frameId: selected.id }) : undefined}
+        />
+      </>
+    );
+  } else {
+    side = (
+      <>
+        <p className={s.hintLine}>แตะชิ้นหรือช่องรูปบนบอร์ดเพื่อปรับด้วยแพด</p>
+        <nav className={s.dock} aria-label="เครื่องมือ">
+          <button type="button" onClick={() => setPanel("tray")}>
+            <Icon d={["M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1z", "M14 20v-4a2 2 0 0 1 2-2h4"]} />
+            ของแต่ง
+          </button>
+          <button type="button" onClick={() => pickInto(null)} disabled={loading}>
+            <Icon d={["M4 6a2 2 0 0 1 2-2h8", "M4 6v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6", "M16 5h6M19 2v6", "m4 17 5-5 4 4 2-2 5 5"]} />
+            {loading ? "กำลังเปิด…" : `ใส่รูป ${filled}/${capacity}`}
+          </button>
+          <button type="button" onClick={() => setPanel("bg")}>
+            <Icon d={["M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-2 0-3 3 0 4-1a9 9 0 0 0-6-12z", "M8 11h.01M12 7h.01M16 10h.01"]} />
+            พื้นหลัง
+          </button>
+        </nav>
+      </>
+    );
+  }
+
   return (
-    <main className={s.page}>
+    <main className={`${s.page} ${s.editor}`}>
       <header className={s.top}>
-        <span className={s.badge}>{session.label}</span>
+        <button
+          type="button"
+          className={s.roundBtn}
+          aria-label="เปลี่ยนแบบ"
+          onClick={() => {
+            if (window.confirm("เปลี่ยนแบบใหม่? งานบนบอร์ดนี้จะถูกแทนที่")) {
+              select(null);
+              setPicked([]);
+              setStep("layout");
+            }
+          }}
+        >
+          <Icon d={["m15 5-7 7 7 7"]} />
+        </button>
+        <button type="button" className={s.roundBtn} onClick={() => setHist((h) => undo(h))} disabled={!canUndo(hist)} aria-label="ย้อนกลับ">
+          <Icon d={["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"]} />
+        </button>
+        <button type="button" className={s.roundBtn} onClick={() => setHist((h) => redo(h))} disabled={!canRedo(hist)} aria-label="ทำซ้ำ">
+          <Icon d={["m15 14 5-5-5-5", "M20 9H10a6 6 0 0 0 0 12h3"]} />
+        </button>
         <span className={s.spacer} />
         {remaining && <span className={s.badge}>เหลือ {remaining}</span>}
+        <button
+          type="button"
+          className={s.pillBtn}
+          aria-pressed={effectivePanel === "layers"}
+          onClick={() => {
+            setSelectedId(null);
+            setPanel((p) => (p === "layers" ? "none" : "layers"));
+          }}
+        >
+          ชิ้นงาน {board.items.length}
+        </button>
+        <button type="button" className={s.roundBtn} onClick={() => setPreview(true)} aria-label="ดูตัวอย่าง">
+          <Icon d={["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"]} />
+        </button>
+        <button
+          type="button"
+          className={`${s.pillBtn} ${s.primaryPill}`}
+          onClick={() => {
+            select(null);
+            setStep("done");
+          }}
+        >
+          เสร็จ
+        </button>
       </header>
 
       <section className={s.stage} aria-label="บอร์ดแต่งรูป">
-        <div className={s.board}>
-          <p className={s.boardText}>บอร์ด 4×6 นิ้ว</p>
-          <p className={s.sub}>กำลังสร้าง (S1–S8)</p>
-        </div>
+        <BoardCanvas
+          board={board}
+          photos={photos}
+          label={`บอร์ด 4×6 นิ้ว แบบ${getLayout(board.layoutId).name} · ${session.label}`}
+          selectedId={selected?.id ?? selectedSlot?.id ?? null}
+          selectedName={selectionName}
+          selectedWarn={crossing}
+          onTap={onBoardTap}
+        />
       </section>
 
-      <div className={s.actions}>
-        <button type="button" className={s.btn} onClick={markEdited}>
-          จำลองการแก้งาน
-        </button>
-        <button type="button" className={`${s.btn} ${s.primary}`} onClick={save} disabled={saving}>
-          {saving ? "กำลังเซฟ…" : dirty ? "เซฟรูป (มีงานค้าง)" : "เซฟรูป"}
-        </button>
+      <div className={s.side}>
+        {notice && (
+          <p className={s.toast} role="status">
+            {notice}
+          </p>
+        )}
+        {side}
       </div>
 
-      {session.state === "closing" && (
-        <div className={s.scrim} role="alertdialog" aria-modal="true" aria-labelledby="closing-title">
-          <div className={s.dialog}>
-            <h2 id="closing-title" className={s.title}>
-              ร้านกำลังจะปิด session
-            </h2>
-            <p className={s.sub}>กรุณาบันทึกรูปภาพก่อน ถ้าไม่บันทึก งานที่ยังไม่ได้เซฟจะหายไป</p>
-            <button type="button" className={`${s.btn} ${s.primary}`} onClick={save} disabled={saving} autoFocus>
-              บันทึกรูปเลย
+      {preview && (
+        <Showcase
+          board={board}
+          photos={photos}
+          sub="ตัวอย่าง · ภาพที่จะได้ 4×6 นิ้ว"
+          actions={
+            <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => setPreview(false)} autoFocus>
+              แต่งต่อ
             </button>
-            <button type="button" className={s.btn} onClick={session.finish}>
-              ไม่บันทึก จบเลย
-            </button>
-          </div>
-        </div>
+          }
+        />
       )}
+      {closingDialog}
     </main>
   );
 }

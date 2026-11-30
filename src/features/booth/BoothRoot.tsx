@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { SessionGate } from "@/features/access/SessionGate";
 import { isValidToken } from "@/features/access/model";
+import { Welcome } from "@/features/access/Welcome";
 import BoothApp from "./BoothApp";
 import s from "./booth.module.css";
 
@@ -35,6 +36,10 @@ export default function BoothRoot() {
     );
   }
   if (process.env.NODE_ENV === "development") {
+    // ดูหน้าต้อนรับโดยไม่ต้องสร้าง session จริง: /booth?preview=welcome (&ua=<user agent> จำลองแอปอื่น)
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("preview") === "welcome")
+      return <Welcome label="คิวทดสอบ" busy={false} userAgent={q.get("ua") ?? undefined} onStart={() => window.alert("(dev) จะผูกเครื่องตรงนี้")} />;
     return (
       <DevSessionProvider>
         <BoothApp />

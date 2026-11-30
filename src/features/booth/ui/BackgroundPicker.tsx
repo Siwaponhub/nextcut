@@ -1,0 +1,57 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { BACKGROUNDS } from "../canvas/builtin";
+import s from "./panel.module.css";
+
+/** ตัวอย่างลายในปุ่มเลือก */
+function Swatch({ id }: { id: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const bg = BACKGROUNDS.find((b) => b.id === id)!;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const size = 56;
+    c.width = size * dpr;
+    c.height = size * dpr;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const tile = document.createElement("canvas");
+    const tpx = Math.max(1, Math.round(bg.tile * dpr * 0.9));
+    tile.width = tpx;
+    tile.height = tpx;
+    const tctx = tile.getContext("2d");
+    if (!tctx) return;
+    tctx.scale(tpx / bg.tile, tpx / bg.tile);
+    bg.draw(tctx, bg.tile);
+    const p = ctx.createPattern(tile, "repeat");
+    if (p) ctx.fillStyle = p;
+    ctx.fillRect(0, 0, c.width, c.height);
+  }, [id]);
+  return <canvas ref={ref} style={{ width: 56, height: 56, display: "block", borderRadius: 12 }} aria-hidden="true" />;
+}
+
+/** เลือกพื้นหลังทั้งบอร์ด (ชุดตั้งต้น · แพ็กของร้านเพิ่มในส่วน C) */
+export function BackgroundPicker({ value, onPick, onClose }: { value: string; onPick: (id: string) => void; onClose: () => void }) {
+  return (
+    <section className={s.panel} aria-label="พื้นหลัง">
+      <div className={s.head}>
+        <span className={s.title}>พื้นหลัง</span>
+        <button type="button" className={s.chip} onClick={onClose}>
+          ปิด
+        </button>
+      </div>
+      <div className={s.trayGrid}>
+        {BACKGROUNDS.map((b) => (
+          <button key={b.id} type="button" className={s.tile} aria-pressed={b.id === value} onClick={() => onPick(b.id)}>
+            <span className={s.tileBox} data-on={b.id === value || undefined}>
+              <Swatch id={b.id} />
+            </span>
+            <span className={s.tileName}>{b.name}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
