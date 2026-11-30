@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 /** หน้าจอระหว่างโหลดโค้ดของแอป */
 function Loading() {
   return (
-    <div style={{ height: "100dvh", display: "grid", placeItems: "center", color: "var(--fg-2)" }}>กำลังเปิด NextCut…</div>
+    <div style={{ height: "100dvh", display: "grid", placeItems: "center", color: "var(--fg-2)" }}>กำลังโหลด…</div>
   );
 }
 
@@ -15,3 +15,5 @@ function Loading() {
  */
 export const EditorEntry = dynamic(() => import("./editor/EditorApp"), { ssr: false, loading: Loading });
 export const ManageEntry = dynamic(() => import("./manage/ManageApp"), { ssr: false, loading: Loading });
+/** แอปแต่งรูปของลูกค้า (ใช้ session จาก QR และ IndexedDB ในเครื่อง) */
+export const BoothEntry = dynamic(() => import("@/features/booth/BoothRoot"), { ssr: false, loading: Loading });

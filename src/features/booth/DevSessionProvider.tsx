@@ -1,0 +1,69 @@
+"use client";
+
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { BoothSessionContext, type BoothSession } from "./session";
+import { devSessionReducer, initialDevSession } from "./devSession";
+import s from "./booth.module.css";
+
+/**
+ * session ปลอมสำหรับ `npm run dev` และโหมดทดลอง `/booth?demo=1` (ไม่ต่อ Firestore)
+ * มีแผงเล็กมุมจอให้จำลองสิ่งที่พนักงานทำในหลังบ้าน: ขอปิด, ปิดทันที, เปิดใหม่, ตั้งเวลา
+ */
+export default function DevSessionProvider({ children }: { children: ReactNode }) {
+  const [model, dispatch] = useReducer(devSessionReducer, undefined, () => initialDevSession());
+  const [panelOpen, setPanelOpen] = useState(false);
+
+  // จำลองการหมดเวลา (ของจริงคำนวณจาก claimedAt + durationMin ในส่วน A)
+  useEffect(() => {
+    if (model.endsAt === null || model.state === "ended") return;
+    const left = model.endsAt - Date.now();
+    const t = window.setTimeout(() => dispatch({ type: "staffEnd" }), Math.max(0, left));
+    return () => window.clearTimeout(t);
+  }, [model.endsAt, model.state]);
+
+  const session = useMemo<BoothSession>(
+    () => ({
+      label: model.label,
+      endsAt: model.endsAt,
+      state: model.state,
+      packId: null,
+      authorizeExport: async () => model.state !== "ended",
+      reportDirty: (dirty) => dispatch({ type: "dirty", dirty }),
+      reportSaved: () => dispatch({ type: "saved" }),
+      finish: () => dispatch({ type: "finish" }),
+    }),
+    [model.label, model.endsAt, model.state],
+  );
+
+  return (
+    <BoothSessionContext.Provider value={session}>
+      {children}
+      <div className={s.devPanel} data-open={panelOpen || undefined}>
+        <button type="button" className={s.devToggle} onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen}>
+          DEV · {model.state}
+          {model.dirty ? " · ค้าง" : ""}
+        </button>
+        {panelOpen && (
+          <div className={s.devBody}>
+            <span className={s.devNote}>จำลองหลังบ้าน (เฉพาะตอนพัฒนา/โหมดทดลอง) · เซฟแล้ว {model.saves} ครั้ง</span>
+            <button type="button" onClick={() => dispatch({ type: "staffClose" })} disabled={model.state !== "active"}>
+              พนักงานกดปิด
+            </button>
+            <button type="button" onClick={() => dispatch({ type: "staffEnd" })} disabled={model.state === "ended"}>
+              ปิดทันที
+            </button>
+            <button type="button" onClick={() => dispatch({ type: "reopen" })}>
+              เปิด session ใหม่
+            </button>
+            <button type="button" onClick={() => dispatch({ type: "setTimer", endsAt: Date.now() + 2 * 60_000 })}>
+              ตั้งเวลา 2 นาที
+            </button>
+            <button type="button" onClick={() => dispatch({ type: "setTimer", endsAt: null })}>
+              ไม่มีกำหนดเวลา
+            </button>
+          </div>
+        )}
+      </div>
+    </BoothSessionContext.Provider>
+  );
+}

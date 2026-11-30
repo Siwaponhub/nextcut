@@ -1,0 +1,198 @@
+/*
+ * โทเค็นและโครงหน้าของแอปลูกค้า (แนวพาสเทลขนมหวาน ดู PHOTOBOOTH_SPEC.md ข้อ 7 แนว 1)
+ * แอปลูกค้าใช้โทนสว่างเสมอ ไม่ตามธีมมืดของ NextCut
+ */
+.page {
+  --b-bg: #fff4f0;
+  --b-dot: #ffd9e2;
+  --b-ink: #4a2b37;
+  --b-ink-2: #6b4a57;
+  --b-pink: #ff8fab;
+  --b-pink-bg: #ffe3ea;
+  --b-line: #f2c4d0;
+  --b-surface: #ffffff;
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--b-ink);
+  background-color: var(--b-bg);
+  background-image: radial-gradient(var(--b-dot) 3px, transparent 3.5px);
+  background-size: 30px 30px;
+  font-family: var(--font-booth-body), var(--font-ui), sans-serif;
+  color-scheme: light;
+}
+
+.top {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spacer {
+  flex: 1;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--b-surface);
+  border: 3px solid var(--b-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* บอร์ด 4×6 นิ้ว (2:3) ขยายเต็มพื้นที่ที่เหลือ */
+.board {
+  height: min(100%, calc((100vw - 32px) * 1.5));
+  aspect-ratio: 2 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 4px;
+  background: var(--b-surface);
+  box-shadow: 0 6px 18px rgba(74, 43, 55, 0.18);
+}
+.boardText {
+  margin: 0;
+  font-family: var(--font-booth-head), sans-serif;
+  font-size: 20px;
+}
+
+.actions {
+  align-self: stretch;
+  display: flex;
+  gap: 10px;
+}
+.actions > .btn {
+  flex: 1;
+}
+
+.btn {
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 26px;
+  border: 3px solid var(--b-ink);
+  box-shadow: 0 4px 0 var(--b-ink);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font-family: var(--font-booth-head), sans-serif;
+  font-size: 16px;
+  cursor: pointer;
+}
+.btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--b-ink);
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.btn:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 3px;
+}
+.primary {
+  background: var(--b-pink);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-booth-head), sans-serif;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1.3;
+  text-align: center;
+}
+.sub {
+  margin: 0;
+  color: var(--b-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.endCard,
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 360px);
+  padding: 24px 20px;
+  box-sizing: border-box;
+  border-radius: 28px;
+  background: var(--b-surface);
+  border: 3px solid var(--b-ink);
+  box-shadow: 0 4px 0 var(--b-ink);
+}
+.endCard {
+  margin: auto 0;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(74, 43, 55, 0.45);
+}
+
+/* แผงจำลองหลังบ้าน (เฉพาะ npm run dev) */
+.devPanel {
+  position: fixed;
+  left: 50%;
+  top: calc(64px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font: 12px/1.3 var(--font-mono), monospace;
+}
+.devToggle,
+.devBody button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #222;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.devBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(20, 20, 20, 0.92);
+  color: #fff;
+  max-width: 220px;
+}
+.devBody button:disabled {
+  opacity: 0.45;
+}
+.devNote {
+  color: #ccc;
+}
