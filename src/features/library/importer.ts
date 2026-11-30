@@ -1,4 +1,4 @@
-import { alphaMask, dHash, findPieces, floodFillBackground, hasTransparency, looksTileable, type Box, type Rgba } from "./imageOps";
+import { alphaMask, dHash, findPieces, floodFillBackground, hasTransparency, looksTileable, matteRgba, type Box, type Rgba } from "./imageOps";
 
 /**
  * นำเข้าไฟล์จากเครื่องพนักงาน → ชิ้นสติ๊กเกอร์ / พื้นหลัง พร้อมเก็บ (data URL)
@@ -98,52 +98,43 @@ function hashOf(c: HTMLCanvasElement): string {
   return dHash(g);
 }
 
-/** ตัดชิ้นตามกรอบ ใส่ alpha จากหน้ากาก (นุ่มขอบ 1 px) แล้วย่อ */
-function cutPiece(src: HTMLCanvasElement, rgba: Rgba, mask: Uint8Array, box: Box): HTMLCanvasElement {
+/** ตัดชิ้นตามกรอบจากภาพที่ใส่ alpha/เกลี่ยขอบแล้ว แล้วย่อ */
+function cutPiece(matted: Uint8ClampedArray, width: number, height: number, box: Box): HTMLCanvasElement {
   const pad = 2;
   const x0 = Math.max(0, box.x - pad);
   const y0 = Math.max(0, box.y - pad);
-  const x1 = Math.min(rgba.width, box.x + box.w + pad);
-  const y1 = Math.min(rgba.height, box.y + box.h + pad);
+  const x1 = Math.min(width, box.x + box.w + pad);
+  const y1 = Math.min(height, box.y + box.h + pad);
   const w = x1 - x0;
   const h = y1 - y0;
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  const ctx = c.getContext("2d")!;
-  ctx.drawImage(src, x0, y0, w, h, 0, 0, w, h);
-  const img = ctx.getImageData(0, 0, w, h);
+  const img = new ImageData(w, h);
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const p = (y0 + y) * rgba.width + (x0 + x);
-      if (!mask[p]) {
-        img.data[(y * w + x) * 4 + 3] = 0;
-        continue;
-      }
-      // ขอบ: ถ้ามีเพื่อนบ้านเป็นพื้นหลัง ลด alpha ลงครึ่ง ให้ขอบนุ่ม
-      const edge =
-        (x0 + x > 0 && !mask[p - 1]) || (x0 + x < rgba.width - 1 && !mask[p + 1]) || (y0 + y > 0 && !mask[p - rgba.width]) || (y0 + y < rgba.height - 1 && !mask[p + rgba.width]);
-      if (edge) img.data[(y * w + x) * 4 + 3] = Math.min(img.data[(y * w + x) * 4 + 3], 150);
-    }
+    const from = ((y0 + y) * width + x0) * 4;
+    img.data.set(matted.subarray(from, from + w * 4), y * w * 4);
   }
-  ctx.putImageData(img, 0, 0);
+  c.getContext("2d")!.putImageData(img, 0, 0);
   return shrink(c, STICKER_SIDE);
 }
 
 /**
  * ไฟล์สติ๊กเกอร์ (ภาพเดี่ยวหรือรูปชีต) → ชิ้นที่ตัดพื้นแล้ว
- * PNG โปร่งใส: แยกชิ้นจาก alpha · พื้นทึบ: ตัดพื้นแบบเติมสีจากขอบ แล้วแยกชิ้น
+ * PNG โปร่งใส: แยกชิ้นจาก alpha · พื้นทึบ: ตัดพื้นแบบเติมสีจากขอบ (พื้นไล่สีได้ เลือกลบเงาได้) แล้วแยกชิ้น
  */
-export async function stickerCandidates(file: File, category: string, tolerance = 32): Promise<Candidate[]> {
-  const { rgba, canvas } = await loadRgba(file);
+export async function stickerCandidates(file: File, category: string, tolerance = 32, opts: { shadows?: boolean } = {}): Promise<Candidate[]> {
+  const { rgba } = await loadRgba(file);
   const transparent = hasTransparency(rgba);
-  const mask = transparent ? alphaMask(rgba) : floodFillBackground(rgba, tolerance);
+  const mask = transparent ? alphaMask(rgba) : floodFillBackground(rgba, tolerance, { shadows: opts.shadows });
+  // พื้นทึบ: เกลี่ยขอบ ถอดสีพื้นที่ผสมอยู่ออก · PNG โปร่งใส: คง alpha เดิม
+  const matted = matteRgba(rgba, mask, !transparent);
   let boxes = findPieces(mask, rgba.width, rgba.height);
   // ไม่เจอชิ้น (เช่นภาพเต็มกรอบ) ใช้ทั้งภาพ
   if (!boxes.length) boxes = [{ x: 0, y: 0, w: rgba.width, h: rgba.height, area: rgba.width * rgba.height }];
   const base = nameFromFile(file.name);
   return boxes.map((b, i) => {
-    const c = cutPiece(canvas, rgba, mask, b);
+    const c = cutPiece(matted, rgba.width, rgba.height, b);
     const coverage = b.area / (b.w * b.h);
     return {
       key: key(),

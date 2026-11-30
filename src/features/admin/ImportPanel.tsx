@@ -20,6 +20,7 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
   const [rights, setRights] = useState(false);
   const [bulkCat, setBulkCat] = useState("");
   const [tolerance, setTolerance] = useState(32);
+  const [shadows, setShadows] = useState(false);
   const defaultCat = type === "sticker" ? "นำเข้า" : "ทั่วไป";
 
   const process = async (files: File[]) => {
@@ -32,7 +33,7 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
       setBusy(`กำลังประมวลผล ${i + 1}/${imgs.length} · ${f.name}`);
       const cat = categoryFromPath((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "", defaultCat);
       try {
-        if (type === "sticker") out.push(...(await stickerCandidates(f, cat, tolerance)));
+        if (type === "sticker") out.push(...(await stickerCandidates(f, cat, tolerance, { shadows })));
         else out.push(await backgroundCandidate(f, cat));
       } catch (e) {
         console.warn("ประมวลผลไม่ได้", f.name, e);
@@ -119,6 +120,12 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
           <label className={s.fieldInline}>
             ความไวตัดพื้น {tolerance}
             <input type="range" min={8} max={80} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} style={{ width: 160 }} />
+          </label>
+        )}
+        {type === "sticker" && (
+          <label className={s.fieldInline} title="ตัดเงาตกสีเทาที่ติดกับพื้น · สติ๊กเกอร์สีเทาที่ไม่มีเส้นขอบอาจโดนตัดด้วย">
+            <input type="checkbox" checked={shadows} onChange={(e) => setShadows(e.target.checked)} />
+            ลบเงา
           </label>
         )}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void process(Array.from(e.target.files ?? [])).then(() => (e.target.value = ""))} />

@@ -52,23 +52,127 @@ export function edgeColor(img: Rgba): [number, number, number] {
   return [med(rs), med(gs), med(bs)];
 }
 
+/** สีพื้นที่ตำแหน่ง (x, y) */
+export type BackgroundModel = (x: number, y: number) => [number, number, number];
+
+/**
+ * ประมาณสีพื้นเป็นระนาบไล่สี (สีแต่ละช่อง = a + b·x + c·y) จากพิกเซลรอบขอบ
+ * ตัดจุดที่ต่างจากค่ากลางมาก (ชิ้นที่แตะขอบ) ออกก่อน แล้วตัดจุดที่ยังห่างจากระนาบออกอีกรอบ
+ * พื้นสีเดียวก็ได้ระนาบแบน = ผลเท่าเดิม
+ */
+export function fitBackground(img: Rgba): BackgroundModel {
+  const { data, width: w, height: h } = img;
+  const pts: { x: number; y: number; c: [number, number, number] }[] = [];
+  const step = Math.max(1, Math.floor(Math.max(w, h) / 200));
+  const push = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    if (data[i + 3] < 16) return;
+    pts.push({ x: x / Math.max(1, w - 1), y: y / Math.max(1, h - 1), c: [data[i], data[i + 1], data[i + 2]] });
+  };
+  for (let x = 0; x < w; x += step) {
+    push(x, 0);
+    push(x, h - 1);
+  }
+  for (let y = 0; y < h; y += step) {
+    push(0, y);
+    push(w - 1, y);
+  }
+  const med = edgeColor(img);
+  const dist2 = (a: readonly number[], b: readonly number[]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+
+  type Plane = [number, number, number][]; // ต่อช่องสี: [a, b, c]
+  const flat = (): Plane => [0, 1, 2].map((k) => [med[k], 0, 0] as [number, number, number]);
+  const fit = (use: typeof pts): Plane => {
+    if (use.length < 8) return flat();
+    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+    const sv = [0, 0, 0], sxv = [0, 0, 0], syv = [0, 0, 0];
+    for (const p of use) {
+      n++;
+      sx += p.x;
+      sy += p.y;
+      sxx += p.x * p.x;
+      syy += p.y * p.y;
+      sxy += p.x * p.y;
+      for (let k = 0; k < 3; k++) {
+        sv[k] += p.c[k];
+        sxv[k] += p.x * p.c[k];
+        syv[k] += p.y * p.c[k];
+      }
+    }
+    // แก้สมการ 3×3 ด้วยกฎของคราเมอร์
+    const det3 = (m: number[]) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    const A = [n, sx, sy, sx, sxx, sxy, sy, sxy, syy];
+    const D = det3(A);
+    if (Math.abs(D) < 1e-9) return flat();
+    return [0, 1, 2].map((k) => {
+      const r = [sv[k], sxv[k], syv[k]];
+      const col = (j: number) => {
+        const m = A.slice();
+        m[j] = r[0];
+        m[3 + j] = r[1];
+        m[6 + j] = r[2];
+        return det3(m) / D;
+      };
+      return [col(0), col(1), col(2)] as [number, number, number];
+    });
+  };
+  const at = (pl: Plane, x: number, y: number): [number, number, number] => [0, 1, 2].map((k) => pl[k][0] + pl[k][1] * x + pl[k][2] * y) as [number, number, number];
+
+  let plane = fit(pts.filter((p) => dist2(p.c, med) <= 48 * 48 * 3));
+  plane = fit(pts.filter((p) => dist2(p.c, at(plane, p.x, p.y)) <= 24 * 24 * 3));
+  const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  const sx = 1 / Math.max(1, w - 1);
+  const sy = 1 / Math.max(1, h - 1);
+  return (x, y) => {
+    const c = at(plane, x * sx, y * sy);
+    return [clamp(c[0]), clamp(c[1]), clamp(c[2])];
+  };
+}
+
+const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+/**
+ * เงา = มืดกว่าสีพื้นตรงนั้นพอประมาณ (ไม่ดำสนิท) แต่สีเดิม (ยกความสว่างกลับแล้วใกล้สีพื้น)
+ * เส้นขอบเข้ม (ดำ/น้ำตาลเข้ม) มืดเกินช่วงนี้ จึงเป็นกำแพงกันไม่ให้ลามเข้าในชิ้น
+ */
+export function isShadow(c: readonly number[], bg: readonly number[], tolerance = 32): boolean {
+  const lb = luma(bg[0], bg[1], bg[2]);
+  if (lb < 60) return false;
+  const ratio = luma(c[0], c[1], c[2]) / lb;
+  if (ratio < 0.5 || ratio > 0.99) return false;
+  const k = 1 / ratio;
+  const dr = c[0] * k - bg[0];
+  const dg = c[1] * k - bg[1];
+  const db = c[2] * k - bg[2];
+  return dr * dr + dg * dg + db * db <= tolerance * tolerance * 3;
+}
+
+export interface FloodOptions {
+  /** ลบเงาตกที่ติดกับพื้น (ค่าตั้งต้น: ไม่ลบ) */
+  shadows?: boolean;
+}
+
 /**
  * ตัดพื้นหลังแบบเติมสีจากขอบ: เริ่มจากทุกพิกเซลรอบขอบที่สีใกล้สีพื้น แล้วลามเฉพาะพิกเซลที่ติดกันและสีใกล้กัน
  * จึงไม่ลบสีขาวที่อยู่ "ข้างใน" สติ๊กเกอร์ (ไฮไลต์โครเมียม/แก้ว)
+ * สีพื้นเทียบกับระนาบไล่สี (fitBackground) ทำให้พื้นไล่สี/แสงไม่เท่ากันก็ตัดได้
  * คืนหน้ากาก 1 = เก็บ (เป็นชิ้น), 0 = พื้นหลัง
  */
-export function floodFillBackground(img: Rgba, tolerance = 32): Uint8Array {
+export function floodFillBackground(img: Rgba, tolerance = 32, opts: FloodOptions = {}): Uint8Array {
   const { data, width: w, height: h } = img;
-  const [br, bg, bb] = edgeColor(img);
+  const model = fitBackground(img);
   const keep = new Uint8Array(w * h).fill(1);
   const tol2 = tolerance * tolerance * 3;
   const near = (p: number) => {
     const i = p * 4;
     if (data[i + 3] < 16) return true;
-    const dr = data[i] - br;
-    const dg = data[i + 1] - bg;
-    const db = data[i + 2] - bb;
-    return dr * dr + dg * dg + db * db <= tol2;
+    const x = p % w;
+    const bgc = model(x, (p - x) / w);
+    const dr = data[i] - bgc[0];
+    const dg = data[i + 1] - bgc[1];
+    const db = data[i + 2] - bgc[2];
+    if (dr * dr + dg * dg + db * db <= tol2) return true;
+    return !!opts.shadows && isShadow([data[i], data[i + 1], data[i + 2]], bgc, tolerance);
   };
   const stack: number[] = [];
   const seed = (p: number) => {
@@ -237,3 +341,76 @@ export function seamScore(img: Rgba): number {
 }
 
 export const looksTileable = (img: Rgba) => seamScore(img) < 18;
+
+/** แยกสีชิ้นออกจากสีพื้นที่ผสมอยู่: c = a·fg + (1−a)·bg → fg */
+export function unmix(c: readonly number[], bg: readonly number[], alpha: number): [number, number, number] {
+  const a = Math.max(alpha, 1e-3);
+  const f = (k: number) => Math.max(0, Math.min(255, Math.round(bg[k] + (c[k] - bg[k]) / a)));
+  return [f(0), f(1), f(2)];
+}
+
+/**
+ * ใส่ alpha ตามหน้ากาก และเกลี่ยขอบ (ภาพพื้นทึบ):
+ * พิกเซลขอบชิ้น = สีชิ้น (เฉลี่ยพิกเซลข้างในใกล้ๆ) ผสมกับสีพื้น (เฉลี่ยพิกเซลพื้นใกล้ๆ รวมเงา)
+ * หา alpha จากสัดส่วนการผสม แล้วถอดสีพื้นออก ขอบจึงไม่เป็นวงขาว/วงเทา
+ * defringe = false (PNG โปร่งใสเดิม): คง alpha เดิม ตัดเฉพาะนอกหน้ากาก
+ */
+export function matteRgba(img: Rgba, mask: Uint8Array, defringe: boolean): Uint8ClampedArray {
+  const { data, width: w, height: h } = img;
+  const out = new Uint8ClampedArray(data);
+  const isEdge = (p: number, x: number, y: number) =>
+    (x > 0 && !mask[p - 1]) || (x < w - 1 && !mask[p + 1]) || (y > 0 && !mask[p - w]) || (y < h - 1 && !mask[p + w]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const i = p * 4;
+      if (!mask[p]) {
+        out[i + 3] = 0;
+        continue;
+      }
+      if (!defringe || !isEdge(p, x, y)) continue;
+      const bgS = [0, 0, 0];
+      const fgS = [0, 0, 0];
+      let nb = 0;
+      let nf = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= w || (!dx && !dy)) continue;
+          const q = yy * w + xx;
+          const j = q * 4;
+          if (!mask[q]) {
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) continue; // พื้น: เอาเฉพาะติดกัน
+            bgS[0] += data[j]; bgS[1] += data[j + 1]; bgS[2] += data[j + 2]; nb++;
+          } else if (!isEdge(q, xx, yy)) {
+            fgS[0] += data[j]; fgS[1] += data[j + 1]; fgS[2] += data[j + 2]; nf++;
+          }
+        }
+      }
+      const c = [data[i], data[i + 1], data[i + 2]];
+      if (!nb || !nf) {
+        out[i + 3] = Math.min(data[i + 3], 200);
+        continue;
+      }
+      const bg = bgS.map((v) => v / nb);
+      const fg = fgS.map((v) => v / nf);
+      const d = [fg[0] - bg[0], fg[1] - bg[1], fg[2] - bg[2]];
+      const dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      if (dd < 24 * 24 * 3) {
+        // ชิ้นกับพื้นสีใกล้กันเกินจะแยก: นุ่มขอบเฉยๆ
+        out[i + 3] = Math.min(data[i + 3], 200);
+        continue;
+      }
+      const t = ((c[0] - bg[0]) * d[0] + (c[1] - bg[1]) * d[1] + (c[2] - bg[2]) * d[2]) / dd;
+      const a = Math.max(0.15, Math.min(1, t));
+      const f = unmix(c, bg, a);
+      out[i] = f[0];
+      out[i + 1] = f[1];
+      out[i + 2] = f[2];
+      out[i + 3] = Math.round(a * data[i + 3]);
+    }
+  }
+  return out;
+}
