@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "@/types";
 import { clonePage, createFrame, createPage } from "@/lib/layout";
+import { isFrameInvalid } from "@/lib/geometry";
 import { selectCurrentPage, useEditor } from "./editorStore";
 
 const a6 = { wMm: 105, hMm: 148 };
@@ -58,6 +59,18 @@ describe("editorStore: ทำซ้ำ / ล้าง / เริ่มใหม
     useEditor.setState({ pageIndex: 1 });
     useEditor.getState().clearPage();
     expect(useEditor.getState().history).toHaveLength(0);
+  });
+
+  it("รูปเต็มแผ่น: เหลือกรอบเดียวขนาดเท่ากระดาษ ไม่ล้นขอบ เก็บรูปเดิมไว้ และย้อนกลับได้", () => {
+    const before = useEditor.getState().pages[0];
+    useEditor.getState().fullSheetFrame();
+    const page = selectCurrentPage(useEditor.getState());
+    expect(page.frames).toHaveLength(1);
+    // A6 แนวนอน = 148×105
+    expect(page.frames[0]).toMatchObject({ xMm: 0, yMm: 0, wMm: 148, hMm: 105, imageId: "img_1", shape: "rect", zoom: 1 });
+    expect(isFrameInvalid(page.frames[0], page)).toBe(false);
+    useEditor.getState().undo();
+    expect(useEditor.getState().pages[0]).toEqual(before);
   });
 
   it("เริ่มงานใหม่: เหลือแผ่นว่างแผ่นเดียวแบบเดียวกับแผ่นที่เปิดอยู่ กลับขั้นเลือกแบบ และย้อนกลับได้", () => {

@@ -107,6 +107,13 @@ describe("ชิ้นที่ลากได้", () => {
     expect(b.items.map((i) => i.id)).toEqual([first.id, second.id]);
   });
 
+  it("ชิ้นใหม่ในแบบที่ตัดแบ่งไม่วางทับเส้นตัดตั้งแต่แรก", () => {
+    for (const id of ["strips-2x4", "cards-2x2", "polaroid-pair"]) {
+      const b = createBoard(id);
+      expect(crossesCut(createItem(b, { kind: "sticker" }), b.cuts)).toBe(false);
+    }
+  });
+
   it("crossesCut เตือนเมื่อสติ๊กเกอร์ทับเส้นตัด", () => {
     const b = createBoard("strips-2x4");
     const onCut = { ...createItem(b, { kind: "sticker" }), x: 150, y: 100 };

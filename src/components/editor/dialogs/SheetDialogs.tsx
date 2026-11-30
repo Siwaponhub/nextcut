@@ -193,6 +193,16 @@ export function SheetSettingsDialog() {
           บันทึกเป็นเทมเพลต
         </Button>
         <Button
+          icon="photo"
+          onClick={() => {
+            editor.fullSheetFrame();
+            close();
+            toast("กรอบเต็มแผ่นแล้ว · ใส่รูป 4×6 จากแอปแต่งรูปได้พอดี");
+          }}
+        >
+          รูปเต็มแผ่น (ไม่เว้นขอบ)
+        </Button>
+        <Button
           icon="copy-plus"
           onClick={() => {
             editor.duplicatePage();

@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import type { Frame, ImageInfo, LayoutSettings, Orientation, Page, PaperSize, Preset, Step, Template } from "@/types";
-import { HISTORY_LIMIT } from "@/lib/constants";
+import { HISTORY_LIMIT, sheetSize } from "@/lib/constants";
 import {
   arrangePage,
   clonePage,
+  createFrame,
   createPage,
   createPageLike,
   duplicateFrame,
@@ -53,6 +54,8 @@ interface EditorState {
   deletePage: () => void;
   duplicatePage: () => void;
   clearPage: () => void;
+  /** แทนกรอบทั้งหมดด้วยกรอบเดียวเต็มแผ่น (พิมพ์รูปจากแอปแต่งรูป 4×6 เต็มกระดาษ) */
+  fullSheetFrame: () => void;
   startOver: () => void;
   setOrientation: (o: Orientation) => void;
   setPaper: (paper: PaperSize, orientation?: Orientation) => void;
@@ -193,6 +196,17 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (!get().pages[get().pageIndex].frames.length) return;
       record();
       editPage((p) => ({ ...p, frames: [] }));
+      set({ selectedId: null, framePanel: "main" });
+    },
+
+    fullSheetFrame: () => {
+      record();
+      editPage((p) => {
+        const { w, h } = sheetSize(p);
+        const keep = p.frames[0];
+        const frame = createFrame({ shape: "rect", wMm: w, hMm: h, source: keep ? { ...keep, zoom: 1, panX: 50, panY: 50, fit: "cover" } : undefined }, 0, 0);
+        return { ...p, frames: [frame] };
+      });
       set({ selectedId: null, framePanel: "main" });
     },
 

@@ -10,7 +10,22 @@ import f from "./flow.module.css";
  * บอร์ดบนผนัง + โต๊ะ ไม่มีเครื่องมือ/เส้นตัด (พรีวิว และหน้าเสร็จ)
  * สลับ "ใส่กรอบตั้งโต๊ะ" / "ภาพอย่างเดียว"
  */
-export function Showcase({ board, photos, title, sub, actions }: { board: Board; photos: PhotoMap; title?: string; sub?: string; actions: ReactNode }) {
+export function Showcase({
+  board,
+  photos,
+  title,
+  sub,
+  actions,
+  extra,
+}: {
+  board: Board;
+  photos: PhotoMap;
+  title?: string;
+  sub?: string;
+  actions: ReactNode;
+  /** ลิงก์รองใต้ปุ่ม เช่น ดาวน์โหลดเป็นไฟล์ */
+  extra?: ReactNode;
+}) {
   const [framed, setFramed] = useState(true);
   return (
     <div className={f.wall}>
@@ -32,6 +47,7 @@ export function Showcase({ board, photos, title, sub, actions }: { board: Board;
           </button>
         </div>
         <div className={f.showActions}>{actions}</div>
+        {extra}
       </div>
     </div>
   );

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { BoardCanvas } from "./canvas/BoardCanvas";
+import { BoardCanvas, readFonts } from "./canvas/BoardCanvas";
+import { exportBoardPng, exportFileName, saveOrShare } from "./canvas/export";
 import { getSticker } from "./canvas/builtin";
 import type { PhotoMap } from "./canvas/draw";
 import {
@@ -251,13 +252,26 @@ export default function BoothApp() {
     select(item.id);
   };
 
-  /** จำลองการเซฟรูป: ตรวจสิทธิ์ก่อน แล้วแจ้ง session (ส่งออก PNG จริงใน S8) */
-  const save = async () => {
+  /**
+   * เซฟรูป: ตรวจสิทธิ์กับ session → วาดใหม่ที่ 1200×1800 (300 dpi) → แชร์/ดาวน์โหลด → แจ้ง session ว่าเซฟแล้ว
+   * share = true: มือถือเปิดหน้าแชร์ของระบบ (บันทึกรูปภาพ / ส่ง LINE) · false: ดาวน์โหลดเป็นไฟล์
+   */
+  const save = async (share = true) => {
     setSaving(true);
     try {
-      if (!(await session.authorizeExport())) return;
+      if (!(await session.authorizeExport())) {
+        flash("session นี้จบแล้ว เซฟเพิ่มไม่ได้");
+        return;
+      }
+      const host = document.querySelector("main") ?? document.body;
+      const blob = await exportBoardPng(board, photos, readFonts(host as HTMLElement));
+      const result = await saveOrShare(blob, exportFileName(session.label), share);
+      if (result === "cancelled") return;
       session.reportSaved();
-      flash("บันทึกแล้ว (ไฟล์ PNG จริงมาในขั้นถัดไป)");
+      flash(result === "shared" ? "เซฟแล้ว · ส่งรูปให้พนักงานเพื่อพิมพ์ได้เลย" : "ดาวน์โหลดไฟล์แล้ว");
+    } catch (e) {
+      console.warn("ส่งออกรูปไม่ได้", e);
+      flash("เซฟรูปไม่สำเร็จ ลองอีกครั้ง");
     } finally {
       setSaving(false);
     }
@@ -271,8 +285,8 @@ export default function BoothApp() {
             ร้านกำลังจะปิด session
           </h2>
           <p className={s.sub}>กรุณาบันทึกรูปภาพก่อน ถ้าไม่บันทึก งานที่ยังไม่ได้เซฟจะหายไป</p>
-          <button type="button" className={`${s.btn} ${s.primary}`} onClick={save} disabled={saving} autoFocus>
-            บันทึกรูปเลย
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => save()} disabled={saving} autoFocus>
+            {saving ? "กำลังเซฟ…" : "บันทึกรูปเลย"}
           </button>
           <button type="button" className={s.btn} onClick={session.finish}>
             ไม่บันทึก จบเลย
@@ -352,10 +366,15 @@ export default function BoothApp() {
               <button type="button" className={s.btn} onClick={() => setStep("edit")}>
                 แต่งต่อ
               </button>
-              <button type="button" className={`${s.btn} ${s.primary}`} onClick={save} disabled={saving}>
+              <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => save(true)} disabled={saving}>
                 {saving ? "กำลังเซฟ…" : "เซฟรูปลงเครื่อง"}
               </button>
             </>
+          }
+          extra={
+            <button type="button" className={s.linkBtnPlain} onClick={() => save(false)} disabled={saving}>
+              ดาวน์โหลดเป็นไฟล์ PNG
+            </button>
           }
         />
         {notice && (
@@ -482,7 +501,9 @@ export default function BoothApp() {
             setPanel((p) => (p === "layers" ? "none" : "layers"));
           }}
         >
-          ชิ้นงาน {board.items.length}
+          <Icon d={["m12 3 9 5-9 5-9-5z", "m3 13 9 5 9-5"]} />
+          <span aria-hidden="true">{board.items.length}</span>
+          <span className={s.srOnly}>ชิ้นงาน {board.items.length} ชิ้น</span>
         </button>
         <button type="button" className={s.roundBtn} onClick={() => setPreview(true)} aria-label="ดูตัวอย่าง">
           <Icon d={["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"]} />

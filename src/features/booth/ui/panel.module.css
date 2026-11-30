@@ -44,7 +44,7 @@
 
 .pad {
   position: relative;
-  height: clamp(150px, 26dvh, 240px);
+  height: clamp(120px, 20dvh, 240px);
   border-radius: 20px;
   border: 2px dashed #e3c3cd;
   background-color: #fff8f5;
@@ -332,4 +332,17 @@
 .actions button:focus-visible {
   outline: 3px solid var(--b-pink);
   outline-offset: 2px;
+}
+
+/* แท็บเล็ต / จอกว้างแนวนอน: แผงขวาสูงเต็มจอ ใช้พื้นที่ได้มากขึ้น */
+@media (min-width: 900px) and (orientation: landscape) {
+  .trayGrid {
+    max-height: 58dvh;
+  }
+  .pad {
+    height: 42dvh;
+  }
+  .layerList {
+    max-height: 64dvh;
+  }
 }

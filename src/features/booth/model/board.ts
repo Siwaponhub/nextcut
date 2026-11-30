@@ -73,7 +73,10 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
   const { w, h } = boardSize(board.orientation);
   const n = board.items.length % 5;
   const base = BASE_SIZE[init.kind];
-  const pos: Transform = { x: w / 2 + (n - 2) * 8, y: h / 2 + (n - 2) * 8, s: 1, rot: 0 };
+  // แบบที่มีเส้นตัดผ่ากลาง: วางในชิ้นแรกแทนกลางบอร์ด จะได้ไม่ทับเส้นตัดตั้งแต่แรก
+  const cx = board.cuts.some((c) => c.x1 === c.x2 && Math.abs(c.x1 - w / 2) < 1) ? w * 0.25 : w / 2;
+  const cy = board.cuts.some((c) => c.y1 === c.y2 && Math.abs(c.y1 - h / 2) < 1) ? h * 0.25 : h / 2;
+  const pos: Transform = { x: cx + (n - 2) * 8, y: cy + (n - 2) * 8, s: 1, rot: 0 };
   const common = { id: uid("it_"), ...pos, w: base.w, h: base.h };
   const { kind, ...rest } = init;
   switch (kind) {
