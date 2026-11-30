@@ -21,6 +21,7 @@ import {
   extendSession,
   forgetDevice,
   openSession,
+  releaseDevice,
   requestClose,
   subscribeSessions,
 } from "@/features/access/repo";
@@ -220,6 +221,19 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
                       <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setQrToken(x.token)}>
                         QR
                       </button>
+                      {x.claimedBy !== undefined && (
+                        <button
+                          type="button"
+                          className={`${s.btn} ${s.sm}`}
+                          disabled={busy[k("rel")]}
+                          onClick={() => {
+                            if (window.confirm(`ให้ ${x.label} สแกนใหม่? เครื่องเดิมจะต้องกด "เริ่มแต่งรูป" ใหม่ งานที่ยังไม่ได้เซฟบนเครื่องเดิมไม่ย้ายตามมา`))
+                              void run(k("rel"), () => releaseDevice(x.token));
+                          }}
+                        >
+                          ให้สแกนใหม่
+                        </button>
+                      )}
                       {x.durationMin !== null && (
                         <button type="button" className={`${s.btn} ${s.sm}`} disabled={busy[k("ext")]} onClick={() => run(k("ext"), () => extendSession(x.token, 15))}>
                           +15 นาที

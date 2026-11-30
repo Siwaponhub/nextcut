@@ -21,7 +21,11 @@ const ACTIVITY_EVERY_MS = 60_000;
 const DENIED: Record<DenyReason, { title: string; sub: string; retry: boolean }> = {
   "not-found": { title: "ไม่พบ session นี้", sub: "สแกน QR ใหม่อีกครั้ง หรือติดต่อผู้ดูแล", retry: true },
   "not-open": { title: "กรุณาติดต่อผู้ดูแลให้เปิด session", sub: "เมื่อพนักงานเปิดแล้ว หน้านี้จะเข้าแอปให้เอง", retry: true },
-  "claimed-by-other": { title: "QR นี้ถูกใช้กับอีกเครื่องแล้ว", sub: "หนึ่ง QR ใช้ได้เครื่องเดียว กรุณาติดต่อผู้ดูแล", retry: false },
+  "claimed-by-other": {
+    title: "QR นี้ถูกใช้กับอีกเครื่องแล้ว",
+    sub: "หนึ่ง QR ใช้ได้เครื่องเดียว ถ้าเป็นเครื่องเดิมแต่เปลี่ยนแอปที่เปิด ให้พนักงานกด \"ให้สแกนใหม่\" แล้วกดลองอีกครั้ง",
+    retry: true,
+  },
   ended: { title: "session นี้จบแล้ว", sub: "ติดต่อผู้ดูแลถ้าต้องการแต่งรูปเพิ่ม", retry: false },
   cancelled: { title: "QR นี้ใช้ไม่ได้แล้ว", sub: "กรุณาติดต่อผู้ดูแล", retry: false },
 };
@@ -92,16 +96,23 @@ export function SessionGate({ token, children }: { token: string; children: Reac
   const now = useNow(timed);
   const access = uid && record !== undefined ? sessionAccess(record, uid, now) : null;
 
-  // 2) เปิดแล้วและยังไม่มีใครจอง → จองให้เครื่องนี้ (ทั้งตอนสแกนครั้งแรก และตอนพนักงานเพิ่งกดเปิด)
-  useEffect(() => {
-    if (access?.kind !== "claim" || !uid || claiming.current) return;
+  // 2) เปิดแล้วและยังไม่มีใครจอง → จองให้เครื่องนี้ "เมื่อลูกค้ากดเริ่ม" เท่านั้น
+  //    ไม่จองตอนโหลดหน้า เพราะ iPhone มักเปิดลิงก์จากกล้อง/LINE ในหน้าต่างพรีวิวก่อน แล้วค่อยย้ายไป Safari
+  //    ซึ่งเป็นคนละที่เก็บข้อมูล (uid ไม่เหมือนกัน) ถ้าจองตั้งแต่พรีวิว Safari จะเข้าไม่ได้
+  const [claimBusy, setClaimBusy] = useState(false);
+  const claim = async () => {
+    if (!uid || claiming.current) return;
     claiming.current = true;
-    claimSession(token, uid)
-      .catch((e) => setError(describeError(e)))
-      .finally(() => {
-        claiming.current = false;
-      });
-  }, [access?.kind, token, uid]);
+    setClaimBusy(true);
+    try {
+      await claimSession(token, uid);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      claiming.current = false;
+      setClaimBusy(false);
+    }
+  };
 
   // 3) รายงานงานค้าง/การเซฟไปหลังร้าน
   const dirtyRef = useRef(false);
@@ -172,7 +183,20 @@ export function SessionGate({ token, children }: { token: string; children: Reac
       />
     );
   }
-  if (!access || access.kind === "claim") return <Screen title="กำลังตรวจสอบ session…" />;
+  if (!access) return <Screen title="กำลังตรวจสอบ session…" />;
+  if (access.kind === "claim") {
+    return (
+      <Screen
+        title={`สวัสดี ${record?.label ?? ""}`.trim()}
+        sub="session นี้ใช้ได้กับมือถือเครื่องเดียว กดเริ่มบนเครื่องที่จะใช้แต่งรูป (ถ้าเปิดจากกล้องหรือ LINE ให้เปิดใน Safari/Chrome ก่อนแล้วค่อยกด)"
+        action={
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={claim} disabled={claimBusy} autoFocus>
+            {claimBusy ? "กำลังเริ่ม…" : "เริ่มแต่งรูป"}
+          </button>
+        }
+      />
+    );
+  }
   if (access.kind === "denied") {
     const d = DENIED[access.reason];
     return (

@@ -142,6 +142,13 @@ export const requestClose = (token: string) => updateDoc(sessionRef(token), { cl
 /** ยกเลิกคำขอปิด */
 export const cancelCloseRequest = (token: string) => updateDoc(sessionRef(token), { closeRequestedAt: deleteField() });
 
+/**
+ * ปล่อยเครื่องที่ผูกไว้ ให้ลูกค้าสแกนใหม่บนเครื่อง/แอปอื่นได้
+ * (เช่นเปิดจากกล้อง iPhone หรือ LINE แล้วย้ายไป Safari ซึ่งนับเป็นคนละเครื่อง) · เวลาที่ตั้งไว้จะเริ่มนับใหม่ตอนสแกนใหม่
+ */
+export const releaseDevice = (token: string) =>
+  updateDoc(sessionRef(token), { claimedBy: deleteField(), claimedAt: deleteField(), activity: deleteField(), closeRequestedAt: deleteField() });
+
 /** ต่อเวลา (เฉพาะ session ที่ตั้งเวลา) */
 export const extendSession = (token: string, minutes: number) => updateDoc(sessionRef(token), { durationMin: increment(minutes) });
 
