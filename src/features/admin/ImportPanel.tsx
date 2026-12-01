@@ -240,8 +240,6 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
                   {c.flags.edge && <span className={`${s.pill} ${s.toneWarn}`}>ตรวจขอบ</span>}
                   {c.mode && <span className={`${s.pill} ${s.toneMute}`}>{c.mode === "tile" ? "ปูลาย" : "เต็มบอร์ด"}</span>}
                 </div>
-                <input className={s.tileInput} value={c.name} onChange={(e) => patch(c.key, { name: e.target.value })} aria-label="ชื่อ" />
-                <input className={s.tileInput} list="cats" value={c.category} onChange={(e) => patch(c.key, { category: e.target.value })} aria-label="หมวด" />
               </li>
             ))}
           </ul>

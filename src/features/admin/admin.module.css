@@ -972,3 +972,68 @@
   cursor: crosshair;
   touch-action: none; /* ลากยางลบไม่เลื่อนหน้า */
 }
+
+/* ---------- คลัง/นำเข้า: การ์ดรูปอย่างเดียว ---------- */
+.assetGrid {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 8px;
+}
+.assetTile {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 2px;
+}
+.assetTile[data-off] {
+  opacity: 1;
+}
+.assetTile[data-off] .assetImg img {
+  opacity: 0.35;
+}
+.assetImg {
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.assetImg img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+.tileIcon {
+  position: absolute;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--a-line);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--a-ink-2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tileIconL {
+  left: 6px;
+}
+.tileIconR {
+  right: 6px;
+}
+.tileIconL[aria-pressed="true"] {
+  border-color: var(--a-ink);
+  background: var(--a-pink);
+  color: var(--a-ink);
+}
+.tileIconR[aria-pressed="true"] {
+  border-color: var(--a-ink);
+}
+.tileIcon:focus-visible {
+  outline: 3px solid var(--a-pink);
+  outline-offset: 1px;
+}

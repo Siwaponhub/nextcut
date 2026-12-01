@@ -369,21 +369,31 @@ export function LibraryPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={a.src} alt="" />
                   </button>
-                  <b className={s.tileName}>{a.name}</b>
-                  <span className={s.muted}>{a.category}</span>
-                  <div className={s.btnRow}>
-                    <button
-                      type="button"
-                      className={`${s.chip} ${s.mini}`}
-                      aria-pressed={a.recommended}
-                      onClick={() => act(() => updateAsset(a.id, { recommended: !a.recommended }))}
-                    >
-                      ★ แนะนำ
-                    </button>
-                    <button type="button" className={`${s.chip} ${s.mini}`} aria-pressed={a.active} onClick={() => act(() => updateAsset(a.id, { active: !a.active }))}>
-                      {a.active ? "เปิดใช้" : "ซ่อน"}
-                    </button>
-                  </div>
+                  {/* การ์ดเหลือแค่รูป (ชื่อ/หมวดแก้ได้ในหน้าต่าง "แก้") · ปุ่มไอคอนลอยบนรูป · ซ่อนตอนเลือกหลายรายการ */}
+                  {!picked && (
+                    <>
+                      <button
+                        type="button"
+                        className={`${s.tileIcon} ${s.tileIconL}`}
+                        aria-pressed={a.recommended}
+                        onClick={() => act(() => updateAsset(a.id, { recommended: !a.recommended }))}
+                        aria-label={a.recommended ? `เลิกแนะนำ ${a.name}` : `แนะนำ ${a.name}`}
+                        title={a.recommended ? "แนะนำอยู่ (แตะเพื่อเลิก)" : "แนะนำ"}
+                      >
+                        {a.recommended ? "★" : "☆"}
+                      </button>
+                      <button
+                        type="button"
+                        className={`${s.tileIcon} ${s.tileIconR}`}
+                        aria-pressed={!a.active}
+                        onClick={() => act(() => updateAsset(a.id, { active: !a.active }))}
+                        aria-label={a.active ? `ซ่อน ${a.name} จากลูกค้า` : `เปิดใช้ ${a.name}`}
+                        title={a.active ? "เปิดใช้อยู่ (แตะเพื่อซ่อน)" : "ซ่อนอยู่ (แตะเพื่อเปิดใช้)"}
+                      >
+                        {a.active ? "👁" : "🚫"}
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
