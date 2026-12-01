@@ -9,7 +9,6 @@ import {
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   updateDoc,
   writeBatch,
@@ -168,15 +167,19 @@ export function subscribeSession(token: string, onData: (s: SessionRecord | null
   );
 }
 
-/** จองให้เครื่องนี้ (transaction กันสองเครื่องสแกนพร้อมกัน) · คืน false ถ้าโดนจองไปก่อน */
+/**
+ * จองให้เครื่องนี้ · คืน false ถ้าโดนจองไปก่อน/ปิดไปแล้ว
+ * เขียนครั้งเดียวไม่ต้องอ่านก่อน (เร็วกว่า transaction ~2–3 วิบนมือถือ): กฎ Firestore ยอมให้จองเฉพาะ
+ * session ที่เปิดอยู่และยังไม่มีใครจอง สองเครื่องกดพร้อมกัน เครื่องที่สองจึงโดน permission-denied
+ */
 export async function claimSession(token: string, uid: string): Promise<boolean> {
-  return runTransaction(firestore(), async (tx) => {
-    const snap = await tx.get(sessionRef(token));
-    const d = snap.data();
-    if (!d || d.status !== "open" || d.claimedBy) return false;
-    tx.update(sessionRef(token), { claimedBy: uid, claimedAt: serverTimestamp() });
+  try {
+    await updateDoc(sessionRef(token), { claimedBy: uid, claimedAt: serverTimestamp() });
     return true;
-  });
+  } catch (e) {
+    if ((e as { code?: string }).code === "permission-denied") return false;
+    throw e;
+  }
 }
 
 /** รายงานสถานะงาน (มีงานค้างไหม + เวลาใช้งานล่าสุด) */

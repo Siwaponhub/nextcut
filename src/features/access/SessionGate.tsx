@@ -93,6 +93,19 @@ export function SessionGate({ token, children }: { token: string; children: Reac
     };
   }, [token, attempt]);
 
+  // กลับมาที่แท็บ (มือถือพักแท็บไว้) → อ่านสถานะล่าสุดจาก server เผื่อ realtime หลุดระหว่างพัก
+  useEffect(() => {
+    if (!uid) return;
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      fetchSession(token)
+        .then((rec) => setRecord(rec))
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [token, uid]);
+
   const timed = !!record && record.durationMin !== null && record.claimedAt !== undefined;
   const now = useNow(timed);
   const access = uid && record !== undefined ? sessionAccess(record, uid, now) : null;
@@ -107,6 +120,8 @@ export function SessionGate({ token, children }: { token: string; children: Reac
     setClaimBusy(true);
     try {
       await claimSession(token, uid);
+      // อ่านผลจาก server ทันที ไม่รอ realtime (จองสำเร็จ → เข้าแต่ง · โดนจองไปก่อน → แจ้งว่าใช้กับเครื่องอื่นแล้ว)
+      setRecord(await fetchSession(token));
     } catch (e) {
       setError(describeError(e));
     } finally {

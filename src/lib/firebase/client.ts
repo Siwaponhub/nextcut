@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, signInAnonymously, type Auth, type User } from "firebase/auth";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
+import { initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 import { firebaseConfig } from "./config";
 
 let app: FirebaseApp | null = null;
@@ -13,12 +13,17 @@ export function firebaseApp(): FirebaseApp {
 }
 
 /**
- * ต่อ Firestore แบบเก็บ cache ในเครื่อง (persistentLocalCache)
+ * ต่อ Firestore แบบเก็บ cache ในเครื่อง (persistentLocalCache) สำหรับ NextCut/หลังร้าน
  * เน็ตหลุดก็ยังอ่านรายการล่าสุดได้ และแก้ตอนออฟไลน์ได้ ระบบซิงก์ให้เมื่อกลับมาออนไลน์
+ *
+ * แอปลูกค้า (/booth) ใช้ cache ในหน่วยความจำ: แบบหลายแท็บจะให้แท็บ "หลัก" แท็บเดียวรับข้อมูล realtime
+ * แล้วส่งต่อให้แท็บอื่น บนมือถือแท็บหลักที่ค้างอยู่เบื้องหลัง (เช่นเปิด QR สองครั้ง) ถูกพักไว้
+ * แท็บที่ใช้อยู่จึงไม่ได้รับการเปลี่ยนแปลง (กดเริ่มแล้วค้างจนต้องรีโหลด) · งานแต่งเก็บใน IndexedDB ของเราเองอยู่แล้ว
  */
 export function firestore(): Firestore {
+  const booth = typeof window !== "undefined" && window.location.pathname.startsWith("/booth");
   db ??= initializeFirestore(firebaseApp(), {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    localCache: booth ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
   return db;
 }
