@@ -34,7 +34,8 @@ export function PrintsDialog({ session, onClose }: { session: SessionRecord; onC
   const router = useRouter();
   useEffect(() => subscribePrints(session.token, setPrints, setError), [session.token]);
 
-  const copies = (prints ?? []).reduce((n, p) => n + p.copies, 0);
+  // ระหว่างโหลด: ใช้สรุปที่ session มีอยู่แล้ว
+  const copies = prints ? prints.reduce((n, p) => n + p.copies, 0) : (session.prints?.copies ?? 0);
   const bill = printBill(session.plan, copies);
   const act = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);

@@ -1,0 +1,12 @@
+/* พื้นหลังร้านตั้งแต่ก่อนโค้ดโหลด (กันวูบเป็นพื้นดำของ NextCut) · ตรงกับ --a-bg ใน admin.module.css */
+.shell {
+  min-height: 100dvh;
+  background: #fbf7f5;
+  color: #5e4a52;
+  color-scheme: light;
+}
+:global(html:has(.shell)),
+:global(body:has(.shell)) {
+  background: #fbf7f5;
+  color-scheme: light;
+}

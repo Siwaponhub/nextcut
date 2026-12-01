@@ -66,10 +66,12 @@ function activityText(x: SessionRecord, now: number): string {
   if (v.phase === "pending") return "ยังไม่เปิด เก็บเงินแล้วกดเปิด";
   if (v.phase === "waiting-scan") return "ยังไม่มีใครสแกน";
   if (v.phase === "cancelled") return "ยกเลิกก่อนเปิด";
-  if (v.phase === "closed") return x.closedBy === "customer" ? `ลูกค้าปิดเอง · เซฟ ${x.activity?.saves ?? 0} ครั้ง` : `ปิดโดยร้าน · เซฟ ${x.activity?.saves ?? 0} ครั้ง`;
-  if (v.phase === "closing") return "แจ้งลูกค้าให้บันทึกแล้ว รอเซฟ";
+  const sent = x.prints?.designs ?? 0;
+  const sentText = sent ? `ส่งให้ร้าน ${sent} แบบ` : "ยังไม่ได้ส่งรูป";
+  if (v.phase === "closed") return `${x.closedBy === "customer" ? "ลูกค้ากดจบ" : "ปิดโดยร้าน"} · ${sentText}`;
+  if (v.phase === "closing") return `ขอปิดแล้ว รอลูกค้าส่งรูป/กดจบ · ${sentText}`;
   const a = x.activity;
-  const parts = [a?.dirty ? "ยังไม่ได้เซฟ" : a && a.saves > 0 ? `เซฟแล้ว ${a.saves} ครั้ง` : "เริ่มแต่ง"];
+  const parts = [sent ? (a?.dirty ? `${sentText} · กำลังแต่งต่อ` : sentText) : a?.dirty ? "กำลังแต่ง" : "เริ่มแต่ง"];
   if (v.idleMin !== null) parts.push(`ไม่มีการใช้งาน ${v.idleMin} นาที`);
   return parts.join(" · ");
 }
@@ -84,6 +86,8 @@ function timeText(x: SessionRecord, now: number): string {
 
 /** แพ็กของ session: "แบบ 1/3 · ปริ้น 2 แผ่น (รวม 1) · ค้างจ่าย ฿20" */
 function planText(x: SessionRecord): string {
+  // ยังไม่มีอะไรเกิดขึ้น: บอกแค่แพ็ก
+  if (!x.designsDone && !(x.prints?.designs ?? 0)) return `แพ็ก ${x.plan.designQuota === null ? "ไม่จำกัด" : `${x.plan.designQuota} แบบ`} · ปริ้น ${x.plan.includedPrints}`;
   const q = x.plan.designQuota === null ? `แบบ ${x.designsDone} (ไม่จำกัด)` : `แบบ ${x.designsDone}/${x.plan.designQuota}`;
   const copies = x.prints?.copies ?? 0;
   const bill = printBill(x.plan, copies);
@@ -100,9 +104,9 @@ function startOfToday(now: number): number {
 
 type Busy = Record<string, boolean>;
 
-export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
+export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /** ตอนพัฒนา: ข้อมูลจำลอง ไม่ต่อ Firestore */ demo?: SessionRecord[] }) {
   const now = useNow(15_000);
-  const [list, setList] = useState<SessionRecord[] | null>(null);
+  const [list, setList] = useState<SessionRecord[] | null>(demo ?? null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState<null | { open: boolean }>(null);
   const [qrToken, setQrToken] = useState<string | null>(null);
@@ -112,26 +116,26 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
   const [settings, setSettings] = useState(false);
   const [shop, setShop] = useState<ShopConfig>(DEFAULT_SHOP_CONFIG);
   const [pricing, setPricing] = useState(false);
-  useEffect(() => subscribeShopConfig(setShop), []);
+  useEffect(() => (demo ? undefined : subscribeShopConfig(setShop)), [demo]);
   const [printsFor, setPrintsFor] = useState<string | null>(null);
   // ลบรูปของ session ที่ปิดเกิน 3 วัน (ครั้งเดียวต่อการเปิดหน้า)
   const purged = useRef(false);
   useEffect(() => {
-    if (!list || purged.current) return;
+    if (!list || purged.current || demo) return;
     purged.current = true;
     purgeOldPrints(list).catch((e) => console.warn("ลบรูปเก่าไม่ได้", e));
-  }, [list]);
+  }, [list, demo]);
 
   useEffect(
     () =>
-      subscribeSessions(
+      demo ? undefined : subscribeSessions(
         (l) => {
           setList(l);
           setError(null);
         },
         (msg, code) => (code === "permission-denied" ? onLockedOut() : setError(msg)),
       ),
-    [onLockedOut],
+    [onLockedOut, demo],
   );
 
   const live = useMemo(() => (list ?? []).filter((x) => x.status === "pending" || x.status === "open"), [list]);
@@ -159,8 +163,7 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
 
   /** กดปิด: ไม่มีงานค้าง → ปิดเลย · มีงานค้าง → ถามก่อน */
   const close = (targets: SessionRecord[]) => {
-    const now2 = Date.now();
-    const quick = targets.filter((x) => x.status === "pending" || canCloseNow(x) || adminView(x, now2).phase === "expired");
+    const quick = targets.filter((x) => x.status === "pending" || canCloseNow(x) || adminView(x, now).phase === "expired");
     const dirty = targets.filter((x) => x.status === "open" && !quick.includes(x));
     void run("close-many", async () => {
       await Promise.all(quick.map((x) => (x.status === "pending" ? cancelSession(x.token) : closeSession(x.token))));
@@ -174,9 +177,9 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
         <h1 className={s.h1}>Session ลูกค้า</h1>
         <span className={s.grow} />
         <Link className={s.linkBtn} href="/">
-          ไปหน้าพิมพ์ (NextCut)
+          <span className={s.wideOnly}>ไปหน้าพิมพ์ </span>NextCut
         </Link>
-        <button type="button" className={s.btn} onClick={() => setPricing(true)}>
+        <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setPricing(true)}>
           แพ็ก & ราคา
         </button>
         <button type="button" className={s.iconBtn} aria-label="ตั้งค่าเครื่องนี้" onClick={() => setSettings(true)}>
@@ -257,40 +260,14 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
                     </>
                   ) : (
                     <>
-                      <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setQrToken(x.token)}>
-                        QR
-                      </button>
                       {(x.prints?.designs ?? 0) > 0 && (
                         <button type="button" className={`${s.btn} ${s.primary} ${s.sm}`} onClick={() => setPrintsFor(x.token)}>
                           รูป ({x.prints?.designs})
                         </button>
                       )}
-                      {x.claimedBy !== undefined && (
-                        <button
-                          type="button"
-                          className={`${s.btn} ${s.sm}`}
-                          disabled={busy[k("rel")]}
-                          onClick={() => {
-                            if (window.confirm(`ให้ ${x.label} สแกนใหม่? เครื่องเดิมจะต้องกด "เริ่มแต่งรูป" ใหม่ งานที่ยังไม่ได้เซฟบนเครื่องเดิมไม่ย้ายตามมา`))
-                              void run(k("rel"), () => releaseDevice(x.token));
-                          }}
-                        >
-                          ให้สแกนใหม่
-                        </button>
-                      )}
-                      {x.plan.designQuota !== null && (
-                        <button
-                          type="button"
-                          className={`${s.btn} ${s.sm}`}
-                          disabled={busy[k("quota")]}
-                          onClick={() => run(k("quota"), () => setDesignQuota(x.token, (x.plan.designQuota ?? 0) + 1))}
-                        >
-                          +1 แบบ
-                        </button>
-                      )}
-                      {x.durationMin !== null && (
-                        <button type="button" className={`${s.btn} ${s.sm}`} disabled={busy[k("ext")]} onClick={() => run(k("ext"), () => extendSession(x.token, 15))}>
-                          +15 นาที
+                      {x.claimedBy === undefined && (
+                        <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setQrToken(x.token)}>
+                          QR
                         </button>
                       )}
                       {v.phase === "closing" ? (
@@ -307,6 +284,41 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
                           ปิด
                         </button>
                       )}
+                      {/* คำสั่งที่ใช้ไม่บ่อย: รวมในเมนู ⋯ ไม่ให้ปุ่มตกบรรทัดบนมือถือ */}
+                      <details className={s.more}>
+                        <summary className={`${s.btn} ${s.sm}`} aria-label={`คำสั่งอื่นของ ${x.label}`}>
+                          ⋯
+                        </summary>
+                        <div className={s.moreMenu}>
+                          {x.claimedBy !== undefined && (
+                            <button type="button" onClick={() => setQrToken(x.token)}>
+                              QR
+                            </button>
+                          )}
+                          {x.plan.designQuota !== null && (
+                            <button type="button" disabled={busy[k("quota")]} onClick={() => run(k("quota"), () => setDesignQuota(x.token, (x.plan.designQuota ?? 0) + 1))}>
+                              +1 แบบ (ตอนนี้ {x.plan.designQuota})
+                            </button>
+                          )}
+                          {x.claimedBy !== undefined && (
+                            <button
+                              type="button"
+                              disabled={busy[k("rel")]}
+                              onClick={() => {
+                                if (window.confirm(`ให้ ${x.label} สแกนใหม่? เครื่องเดิมจะต้องกด "เริ่มแต่งรูป" ใหม่ งานที่ยังไม่ได้ส่งบนเครื่องเดิมไม่ย้ายตามมา`))
+                                  void run(k("rel"), () => releaseDevice(x.token));
+                              }}
+                            >
+                              ให้สแกนใหม่
+                            </button>
+                          )}
+                          {x.durationMin !== null && (
+                            <button type="button" disabled={busy[k("ext")]} onClick={() => run(k("ext"), () => extendSession(x.token, 15))}>
+                              +15 นาที
+                            </button>
+                          )}
+                        </div>
+                      </details>
                     </>
                   )}
                 </div>
@@ -542,15 +554,19 @@ function PricingDialog({ shop, onClose }: { shop: ShopConfig; onClose: () => voi
         <p className={s.muted}>แพ็ก = ปุ่มลัดตอนเปิด session · ช่อง “แบบ” ว่าง = ไม่จำกัด</p>
         <ul className={s.catList}>
           {rows.map((r, i) => (
-            <li key={r.id} className={s.catEdit}>
-              <input value={r.name} onChange={(e) => patch(i, { name: e.target.value })} placeholder="ชื่อแพ็ก" maxLength={30} aria-label="ชื่อแพ็ก" />
-              <input inputMode="numeric" value={r.quota} onChange={(e) => patch(i, { quota: e.target.value.replace(/\D/g, "") })} placeholder="∞" style={{ width: 48, flex: "0 0 auto" }} aria-label="จำนวนแบบ" />
-              <span className={s.muted}>แบบ</span>
-              <input inputMode="numeric" value={r.prints} onChange={(e) => patch(i, { prints: e.target.value.replace(/\D/g, "") })} style={{ width: 48, flex: "0 0 auto" }} aria-label="ปริ้นรวม" />
-              <span className={s.muted}>แผ่น</span>
-              <button type="button" className={`${s.chip} ${s.mini}`} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`ลบแพ็ก ${r.name}`}>
-                ลบ
-              </button>
+            <li key={r.id} className={s.pkgItem}>
+              <input value={r.name} onChange={(e) => patch(i, { name: e.target.value })} placeholder="ชื่อแพ็ก เช่น 3 แบบ · ปริ้น 1" maxLength={30} aria-label="ชื่อแพ็ก" />
+              <div className={s.pkgNums}>
+                ทำได้
+                <input inputMode="numeric" value={r.quota} onChange={(e) => patch(i, { quota: e.target.value.replace(/\D/g, "") })} placeholder="∞" aria-label="จำนวนแบบ (ว่าง = ไม่จำกัด)" />
+                แบบ · ปริ้น
+                <input inputMode="numeric" value={r.prints} onChange={(e) => patch(i, { prints: e.target.value.replace(/\D/g, "") })} aria-label="ปริ้นรวม (แผ่น)" />
+                แผ่น
+                <span className={s.grow} />
+                <button type="button" className={`${s.chip} ${s.mini}`} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`ลบแพ็ก ${r.name}`}>
+                  ลบ
+                </button>
+              </div>
             </li>
           ))}
         </ul>

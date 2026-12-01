@@ -6,6 +6,8 @@ import { checkDevice, describeError, registerDevice, setupShop, type DeviceStatu
 import { ImportPanel } from "./ImportPanel";
 import { LibraryPage } from "./LibraryPage";
 import { SessionsPage } from "./SessionsPage";
+import type { SessionRecord } from "@/features/access/model";
+import { demoSessions } from "./demoSessions";
 import s from "./admin.module.css";
 
 /**
@@ -42,6 +44,9 @@ export default function AdminApp() {
   }
   // ตอนพัฒนา: ดูหน้าคลังโดยไม่ต้องลงทะเบียนเครื่อง (/admin?preview=library) · อ่านได้ แต่แก้ไม่ได้ตามกฎ Firestore
   if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("preview") === "library") return <LibraryPage />;
+  // ตอนพัฒนา: ดูหน้า Session ด้วยข้อมูลจำลอง (/admin?preview=sessions)
+  if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("preview") === "sessions")
+    return <AdminShell onLockedOut={() => undefined} demo={demoSessions()} />;
 
   if (!isFirebaseConfigured) {
     return (
@@ -74,7 +79,7 @@ export default function AdminApp() {
 }
 
 /** หลังร้านหลังกรอกรหัสแล้ว: แท็บ session ลูกค้า / คลังของแต่ง */
-function AdminShell({ onLockedOut }: { onLockedOut: () => void }) {
+function AdminShell({ onLockedOut, demo }: { onLockedOut: () => void; demo?: SessionRecord[] }) {
   const [tab, setTab] = useState<"sessions" | "library">("sessions");
   return (
     <>
@@ -86,7 +91,7 @@ function AdminShell({ onLockedOut }: { onLockedOut: () => void }) {
           คลังของแต่ง
         </button>
       </nav>
-      {tab === "sessions" ? <SessionsPage onLockedOut={onLockedOut} /> : <LibraryPage />}
+      {tab === "sessions" ? <SessionsPage onLockedOut={onLockedOut} demo={demo} /> : <LibraryPage />}
     </>
   );
 }

@@ -17,7 +17,11 @@ export const EditorEntry = dynamic(() => import("./editor/EditorApp"), { ssr: fa
 export const ManageEntry = dynamic(() => import("./manage/ManageApp"), { ssr: false, loading: Loading });
 /** แอปแต่งรูปของลูกค้า (ใช้ session จาก QR และ IndexedDB ในเครื่อง) */
 /** หลังร้าน: session ลูกค้า (ใช้ Firebase Anonymous Auth + Firestore realtime) */
-export const AdminEntry = dynamic(() => import("@/features/admin/AdminApp"), { ssr: false, loading: Loading });
+/** หน้าโหลดของหลังร้าน: พื้นสว่าง (ไม่ใช่พื้นดำของ NextCut) */
+function AdminLoading() {
+  return <div style={{ height: "100dvh", display: "grid", placeItems: "center", color: "#5e4a52" }}>กำลังโหลด…</div>;
+}
+export const AdminEntry = dynamic(() => import("@/features/admin/AdminApp"), { ssr: false, loading: AdminLoading });
 /** หน้าโหลดของแอปลูกค้า: พื้นครีม สีน้ำตาล (สีธีมแมวส้ม) ไม่ใช่พื้นของ NextCut */
 function BoothLoading() {
   return (

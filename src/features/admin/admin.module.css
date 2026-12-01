@@ -16,6 +16,8 @@
   box-sizing: border-box;
   color: var(--a-ink);
   background: var(--a-bg);
+  /* หลังร้านเป็นโทนสว่างเสมอ: ไม่ให้ช่องกรอก/ตัวเลือกของเบราว์เซอร์ตามธีมมืดของ NextCut */
+  color-scheme: light;
   font-family: var(--font-ui), sans-serif;
   color-scheme: light;
 }
@@ -299,6 +301,7 @@
   padding: 16px;
   background: rgba(74, 43, 55, 0.45);
   overflow-y: auto;
+  color-scheme: light;
 }
 .qrDialog {
   width: min(100%, 440px);
@@ -682,4 +685,135 @@
 }
 .printDl {
   font-size: 12px;
+}
+
+/* ช่องกรอกทุกช่องในหลังร้าน (ค่าเริ่มต้น · คลาสเฉพาะชนะเสมอเพราะใช้ :where) */
+:is(.page, .center, .scrim) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 2px solid var(--a-line, #eadce1);
+  background: var(--a-surface, #fff);
+  color: var(--a-ink, #4a2b37);
+  font: inherit;
+  font-size: 15px;
+  box-sizing: border-box;
+}
+:is(.page, .center, .scrim) :where(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--a-pink, #ff8fab);
+}
+
+/* แพ็ก & ราคา: ชื่อเต็มแถว แล้วตัวเลขเรียงแถวเดียว */
+.pkgItem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--a-line);
+  border-radius: 12px;
+  background: var(--a-surface);
+}
+.pkgItem > input {
+  width: 100%;
+}
+.pkgNums {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--a-ink-2);
+}
+.pkgNums input {
+  width: 56px;
+  text-align: center;
+}
+.pkgNums .grow {
+  flex: 1;
+}
+
+/* เมนู ⋯ ในแถว session (คำสั่งที่ใช้ไม่บ่อย) */
+.more {
+  position: relative;
+}
+.more > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  cursor: pointer;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.moreMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 2px solid var(--a-ink);
+  background: var(--a-surface);
+  box-shadow: 0 8px 20px rgba(74, 43, 55, 0.18);
+}
+.moreMenu button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--a-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.moreMenu button:hover,
+.moreMenu button:focus-visible {
+  background: var(--a-pink-bg);
+}
+
+/* มือถือ: ส่วนบนกะทัดรัด ให้เห็น session เร็วขึ้น */
+@media (max-width: 560px) {
+  .wideOnly {
+    display: none;
+  }
+  .header {
+    flex-wrap: nowrap;
+  }
+  .header .h1 {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 19px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .header > :not(.h1) {
+    flex: 0 0 auto;
+  }
+  .createRow > .btn:not(.big) {
+    flex: 0 0 auto;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .createRow > .big {
+    min-height: 48px;
+  }
+  .page .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .stat {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+  .stat b {
+    font-size: 18px;
+  }
 }
