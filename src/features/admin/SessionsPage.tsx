@@ -36,6 +36,7 @@ import {
   subscribeSessions,
   subscribeShopConfig,
 } from "@/features/access/repo";
+import { MoreMenu } from "./MoreMenu";
 import { PrintsDialog } from "./PrintsDialog";
 import { QrDialog } from "./QrDialog";
 import s from "./admin.module.css";
@@ -285,11 +286,7 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
                         </button>
                       )}
                       {/* คำสั่งที่ใช้ไม่บ่อย: รวมในเมนู ⋯ ไม่ให้ปุ่มตกบรรทัดบนมือถือ */}
-                      <details className={s.more}>
-                        <summary className={`${s.btn} ${s.sm}`} aria-label={`คำสั่งอื่นของ ${x.label}`}>
-                          ⋯
-                        </summary>
-                        <div className={s.moreMenu}>
+                      <MoreMenu label={`คำสั่งอื่นของ ${x.label}`}>
                           {x.claimedBy !== undefined && (
                             <button type="button" onClick={() => setQrToken(x.token)}>
                               QR
@@ -317,8 +314,7 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
                               +15 นาที
                             </button>
                           )}
-                        </div>
-                      </details>
+                      </MoreMenu>
                     </>
                   )}
                 </div>

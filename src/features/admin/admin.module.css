@@ -736,6 +736,10 @@
 .more {
   position: relative;
 }
+.moreMenu[data-align="right"] {
+  left: auto;
+  right: 0;
+}
 .more > summary {
   list-style: none;
   display: inline-flex;
@@ -749,8 +753,9 @@
 }
 .moreMenu {
   position: absolute;
-  right: 0;
+  left: 0;
   top: calc(100% + 6px);
+  max-width: calc(100vw - 16px);
   z-index: 5;
   display: flex;
   flex-direction: column;
