@@ -35,7 +35,6 @@ export const FONTS: FontDef[] = [
 export const GROUP_NAME: Record<FontGroup, string> = { cute: "ลายมือ/น่ารัก", bold: "ตัวหนา", plain: "อ่านง่าย", script: "ลายมือหวัด" };
 
 export const DEFAULT_TEXT_FONT = "Mali";
-export const DEFAULT_LABEL_FONT = "Mitr";
 
 export const fontDef = (id: string | undefined): FontDef | undefined => FONTS.find((f) => f.id === id);
 
@@ -47,6 +46,6 @@ export function availableFonts(disabled: string[]): FontDef[] {
 
 /** id ฟอนต์ที่บอร์ดใช้ (ต้องโหลดก่อนวาด/ส่งออก) */
 export function boardFontIds(board: Board): string[] {
-  const ids = board.items.flatMap((it) => (it.kind === "text" || it.kind === "label") && it.font ? [it.font] : []);
+  const ids = board.items.flatMap((it) => it.kind === "text" && it.font ? [it.font] : []);
   return [...new Set(ids)];
 }

@@ -2,7 +2,7 @@ import { boardSize, frameCells, frameFit } from "../model/board";
 import { FRAME_SPECS, isFrameStyle, shapePath } from "../model/frames";
 import { photoPlacement } from "../model/photoFit";
 import { fontDef } from "../model/fonts";
-import { graphemes, LABEL_TEXT, LINE_HEIGHT } from "../model/text";
+import { graphemes, LINE_HEIGHT } from "../model/text";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
 import { getBackground } from "./builtin";
@@ -221,32 +221,6 @@ function drawSticker(ctx: CanvasRenderingContext2D, it: Item & { kind: "sticker"
   // สติ๊กเกอร์ในแอปเดิม (ลบแล้ว · ร้านนำเข้าเอง): ไม่วาด
 }
 
-function drawLabel(ctx: CanvasRenderingContext2D, it: Item & { kind: "label" }, o: DrawOptions) {
-  const { w, h } = it;
-  const r = h * 0.14;
-  const n = Math.max(3, Math.round(w / (r * 2.4)));
-  shadow(ctx, o);
-  ctx.fillStyle = it.fill;
-  ctx.beginPath();
-  ctx.rect(-w / 2, -h / 2, w, h);
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + (w / n) * (i + 0.5);
-    ctx.moveTo(x + r, -h / 2);
-    ctx.arc(x, -h / 2, r, 0, Math.PI * 2);
-    ctx.moveTo(x + r, h / 2);
-    ctx.arc(x, h / 2, r, 0, Math.PI * 2);
-  }
-  ctx.fill();
-  noShadow(ctx);
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
-  ctx.fillRect(-w / 2 + h * 0.18, -h / 2 + h * 0.16, w - h * 0.36, h * 0.68);
-  ctx.fillStyle = it.ink;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = fontCss(o, it.font, h * LABEL_TEXT);
-  ctx.fillText(it.text, 0, h * 0.02, w - h * 0.5);
-}
-
 /** ชื่อตระกูลฟอนต์สำหรับ canvas จาก id ฟอนต์ของชิ้น */
 export function fontFamily(o: Pick<DrawOptions, "fonts">, id: string | undefined): string {
   if (!id) return o.fonts.body;
@@ -365,38 +339,6 @@ function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o:
   lines.forEach((line, i) => run("front", line, 0, ys[i], maxW));
 }
 
-const BEAD_COLORS = ["#FFFFFF", "#FFD6E0", "#CFE9FF", "#FFF1B8", "#DDF4E9"];
-
-function drawBeads(ctx: CanvasRenderingContext2D, it: Item & { kind: "beads" }, o: DrawOptions) {
-  const chars = graphemes(it.text).slice(0, 12);
-  const d = Math.min(it.h, it.w / Math.max(1, chars.length));
-  const r = d * 0.42;
-  const start = -((chars.length - 1) * d) / 2;
-  ctx.strokeStyle = "rgba(74,43,55,0.5)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(start - r, 0);
-  ctx.lineTo(-start + r, 0);
-  ctx.stroke();
-  chars.forEach((ch, i) => {
-    const x = start + i * d;
-    shadow(ctx, o, 1.5, 0.8, 0.2);
-    ctx.fillStyle = BEAD_COLORS[i % BEAD_COLORS.length];
-    ctx.beginPath();
-    ctx.arc(x, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    noShadow(ctx);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(0.8, r * 0.16);
-    ctx.stroke();
-    ctx.fillStyle = "#2B1B22";
-    ctx.font = `700 ${r * 1.1}px ${o.fonts.head}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(ch, x, r * 0.06);
-  });
-}
-
 function edgePath(pts: { x: number; y: number }[]): Path2D {
   const p = new Path2D();
   pts.forEach((pt, i) => (i ? p.lineTo(pt.x, pt.y) : p.moveTo(pt.x, pt.y)));
@@ -440,14 +382,8 @@ export function drawItem(ctx: CanvasRenderingContext2D, it: Item, o: DrawOptions
     case "sticker":
       drawSticker(ctx, it, o);
       break;
-    case "label":
-      drawLabel(ctx, it, o);
-      break;
     case "text":
       drawText(ctx, it, o);
-      break;
-    case "beads":
-      drawBeads(ctx, it, o);
       break;
     case "paper":
       drawPaper(ctx, it, o);

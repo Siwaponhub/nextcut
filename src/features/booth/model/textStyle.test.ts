@@ -17,12 +17,15 @@ describe("สไตล์ข้อความ", () => {
   });
   it("ป้าย/ลูกปัดเดิม → ข้อความสไตล์สติ๊กเกอร์ ข้อความและตำแหน่งเดิม", () => {
     const b0 = createBoard("grid-2x2");
-    const label = { ...createItem(b0, { kind: "label", text: "hello" }), x: 50, y: 60 };
-    const beads = createItem(b0, { kind: "beads", text: "BFF" });
-    const b = migrateBoard({ ...b0, items: [label, beads] as Item[] });
+    // งานเก่าที่เซฟไว้ (ชนิดเหล่านี้ไม่มีในโค้ดแล้ว)
+    const base = { ...createItem(b0, { kind: "sticker" }), x: 50, y: 60, w: 116, h: 36 };
+    const label = { ...base, kind: "label", text: "hello", fill: "#F6B8CC", ink: "#6E2B45", font: "Mitr" };
+    const beads = { ...base, id: "b2", kind: "beads", text: "BFF", h: 28 };
+    const b = migrateBoard({ ...b0, items: [label, beads] as unknown as Item[] });
     const [t1, t2] = b.items as TextItem[];
     expect(t1).toMatchObject({ kind: "text", text: "hello", style: "sticker", x: 50, y: 60, id: label.id });
     expect(t2).toMatchObject({ kind: "text", text: "BFF", style: "sticker" });
     expect("fill" in t1).toBe(false);
+    expect(t1.font).toBe("Mitr");
   });
 });

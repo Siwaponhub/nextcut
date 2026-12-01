@@ -13,7 +13,7 @@ const PROXY_BOX = 110;
 /** ร่างจำลองของชิ้นที่เลือก: หมุนและย่อขยายตามของจริง (ใหญ่สุด 1.8 เท่า) */
 function Proxy({ item, photos }: { item: Item; photos: PhotoMap }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const fonts = useFontsReady(ref, (item.kind === "text" || item.kind === "label") && item.font ? [item.font] : []);
+  const fonts = useFontsReady(ref, item.kind === "text" && item.font ? [item.font] : []);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;

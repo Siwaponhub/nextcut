@@ -32,17 +32,21 @@ export function textSlotsToItems(texts: Board["texts"]): Item[] {
 /** บอร์ดที่บันทึกไว้ก่อนข้อ 24: ย้ายข้อความของแบบมาเป็นชิ้นข้อความ */
 export function migrateBoard(board: Board): Board {
   // ป้าย/ลูกปัด (ยกเลิกแล้ว) → ข้อความสไตล์สติ๊กเกอร์ ข้อความเดิม ตำแหน่งเดิม
-  const legacy = board.items.some((it) => it.kind === "label" || it.kind === "beads");
+  const legacy = board.items.some((it) => isLegacyText(it));
   const items = legacy ? board.items.map(legacyTextToText) : board.items;
   if (!board.texts?.length) return board.texts && !legacy ? board : { ...board, texts: [], items };
   return { ...board, texts: [], items: [...textSlotsToItems(board.texts), ...items] };
 }
 
+/** ชิ้นแบบเก่าในงานที่เซฟไว้ (ป้าย = kind "label" มี fill/ink/font · ลูกปัด = kind "beads") */
+type LegacyText = Omit<Item, "kind"> & { kind: "label" | "beads"; text: string; fill?: string; ink?: string; font?: string };
+const isLegacyText = (it: Item): boolean => (it.kind as string) === "label" || (it.kind as string) === "beads";
+
 function legacyTextToText(it: Item): Item {
-  if (it.kind !== "label" && it.kind !== "beads") return it;
-  const { fill: _f, ink, font, ...base } = it.kind === "label" ? it : { ...it, fill: "", ink: "#4A2B37", font: undefined };
+  if (!isLegacyText(it)) return it;
+  const { fill: _f, ink, font, kind, ...base } = it as unknown as LegacyText;
   void _f;
-  return { ...base, kind: "text", font: font ?? "Mali", color: ink, style: "sticker", size: it.h * (it.kind === "label" ? 0.45 : 0.6) } as Item;
+  return { ...base, kind: "text", font: font ?? "Mali", color: ink ?? "#4A2B37", style: "sticker", size: it.h * (kind === "label" ? 0.45 : 0.6) } as Item;
 }
 
 /** ชิ้นที่เป็นกรอบรูป (มีช่องใส่รูป) */
@@ -76,9 +80,7 @@ export const BASE_SIZE: Record<ItemKind, Size> = {
   polaroid: { w: 84, h: 100 },
   strip: { w: 58, h: 142 },
   frame: { w: 84, h: 100 },
-  label: { w: 116, h: 36 },
   text: { w: 128, h: 32 },
-  beads: { w: 98, h: 28 },
   paper: { w: 170, h: 120 },
 };
 
@@ -145,12 +147,8 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
       return { ...newFrame(kind), ...pos, ...rest } as Item;
     case "frame":
       return { ...newFrame(kind, (rest as { style?: FrameStyle }).style), ...pos, ...rest } as Item;
-    case "label":
-      return { ...common, kind, text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45", font: "Mitr", ...rest } as Item;
     case "text":
       return { ...common, kind, text: "our day ♡", font: "Mali", color: "#ffffff", style: "outline", size: 23, ...rest } as Item;
-    case "beads":
-      return { ...common, kind, text: "BFF♡", ...rest } as Item;
     case "paper":
       return { ...common, kind, bgId: "pink", edge: "torn", tornSides: { t: true, r: true, b: true, l: true }, seed: Math.floor(Math.random() * 1e6), ...rest } as Item;
   }
@@ -270,9 +268,7 @@ const KIND_NAME: Record<ItemKind, string> = {
   polaroid: "โพลารอยด์",
   strip: "แถบรูป",
   frame: "กรอบรูป",
-  label: "ป้าย",
   text: "ข้อความ",
-  beads: "ลูกปัด",
   paper: "กระดาษลาย",
 };
 

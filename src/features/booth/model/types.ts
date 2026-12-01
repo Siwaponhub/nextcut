@@ -26,7 +26,7 @@ export interface Transform {
 
 import type { FrameStyle } from "./frames";
 
-export type ItemKind = "sticker" | "polaroid" | "strip" | "frame" | "label" | "text" | "beads" | "paper";
+export type ItemKind = "sticker" | "polaroid" | "strip" | "frame" | "text" | "paper";
 
 interface ItemBase extends Transform {
   id: string;
@@ -61,15 +61,6 @@ export interface FrameItem extends ItemBase {
   color: string;
 }
 
-export interface LabelItem extends ItemBase {
-  kind: "label";
-  text: string;
-  fill: string;
-  ink: string;
-  /** id ฟอนต์ (ไม่มี = ฟอนต์เนื้อความเดิม · บอร์ดเก่า) */
-  font?: string;
-}
-
 export interface TextItem extends ItemBase {
   kind: "text";
   /** ขึ้นบรรทัดด้วย \n (≤ 3 บรรทัด) */
@@ -89,11 +80,6 @@ export interface TextItem extends ItemBase {
   curve?: number;
 }
 
-export interface BeadsItem extends ItemBase {
-  kind: "beads";
-  text: string;
-}
-
 export type PaperEdge = "straight" | "torn" | "wavy" | "round";
 export interface TornSides {
   t: boolean;
@@ -111,7 +97,7 @@ export interface PaperItem extends ItemBase {
   seed: number;
 }
 
-export type Item = StickerItem | FrameItem | LabelItem | TextItem | BeadsItem | PaperItem;
+export type Item = StickerItem | FrameItem | TextItem | PaperItem;
 
 /** การวางรูปในช่อง: เลื่อน (สัดส่วนของช่อง -0.5..0.5) + ซูม (≥1 = เต็มช่องแบบ cover) */
 export interface PhotoFit {

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { loadFontIds, readFonts } from "../canvas/BoardCanvas";
 import { fontCss } from "../canvas/draw";
 import type { FontDef } from "../model/fonts";
-import { cleanText, graphemes, TEXT_LIMITS, textBox, type Measure } from "../model/text";
+import { cleanText, graphemes, TEXT_LIMIT, textBox, type Measure } from "../model/text";
 import { autoFx, canCurve, fxColor, TEXT_STYLES, textStyle, type TextStyle } from "../model/textStyle";
 import type { TextItem } from "../model/types";
 import s from "./panel.module.css";
@@ -84,7 +84,7 @@ export function TextSheet({
       .catch(() => undefined)
       .then(() => {
       if (!alive) return;
-      const box = textBox("text", text, { h, size, style, curve }, measurer(f, font));
+      const box = textBox(text, { h, size, style, curve }, measurer(f, font));
       if (Math.abs(box.w - w) > 0.5 || Math.abs(box.h - h) > 0.5) onChange({ w: box.w, h: box.h });
     });
     return () => {
@@ -93,7 +93,7 @@ export function TextSheet({
   }, [text, font, size, style, curve, w, h, onChange]);
 
   const count = graphemes(item.text).length;
-  const setText = (v: string) => onChange({ text: cleanText("text", v) });
+  const setText = (v: string) => onChange({ text: cleanText(v) });
   // ปุ่มฟอนต์: ข้อความของลูกค้าเอง (ตัด 6 ตัว) ในฟอนต์นั้น
   const sample = graphemes(item.text.replace(/\n/g, " ").trim()).slice(0, 6).join("") || "Aa";
   const curvable = canCurve(item.text);
@@ -103,7 +103,7 @@ export function TextSheet({
       <div className={s.head}>
         <span className={s.title}>ข้อความ</span>
         <span className={s.readoutInline} aria-live="polite">
-          {count}/{TEXT_LIMITS.text}
+          {count}/{TEXT_LIMIT}
         </span>
         <button type="button" className={`${s.chip} ${s.doneChip}`} onClick={onDone}>
           เสร็จ
