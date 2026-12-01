@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsk } from "@/components/ui/useAsk";
+import { adminAsk } from "./askTheme";
 import { useEffect, useMemo, useState } from "react";
 import { FONTS, GROUP_NAME } from "@/features/booth/model/fonts";
 import { LAYOUTS } from "@/features/booth/model/layouts";
@@ -29,6 +31,7 @@ type Tab = AssetType | "layouts" | "fonts" | "theme";
  * จัดการหมวด (เรียง/เปลี่ยนชื่อ/ลบ = ย้าย) และเลือกหลายรายการ (ย้ายหมวด/ซ่อน-แสดง/ลบ) · PHOTOBOOTH_PLAN.md ข้อ 23
  */
 export function LibraryPage() {
+  const [ask, askDialog] = useAsk(adminAsk);
   const [tab, setTab] = useState<Tab>("sticker");
   const [assets, setAssets] = useState<LibraryAsset[] | null>(null);
   const [settings, setSettings] = useState<LibrarySettings>(EMPTY_SETTINGS);
@@ -276,7 +279,13 @@ export function LibraryPage() {
                 disabled={!pickedIds.length}
                 onClick={() =>
                   act(async () => {
-                    if (!window.confirm(`ลบ ${pickedIds.length} ชิ้นออกจากคลัง?\nลบแล้วกู้คืนไม่ได้ และบอร์ดของลูกค้าที่ใช้ชิ้นเหล่านี้อยู่จะไม่เห็นชิ้นนั้น`)) return;
+                    const ok = await ask({
+                      title: `ลบ ${pickedIds.length} ชิ้นออกจากคลัง?`,
+                      body: "ลบแล้วกู้คืนไม่ได้ และบอร์ดของลูกค้าที่ใช้ชิ้นเหล่านี้อยู่จะไม่เห็นชิ้นนั้น",
+                      ok: `ลบ ${pickedIds.length} ชิ้น`,
+                      danger: true,
+                    });
+                    if (!ok) return;
                     await deleteAssets(pickedIds);
                     setPicked(new Set());
                   })
@@ -375,13 +384,15 @@ export function LibraryPage() {
           }
           onDelete={() =>
             act(async () => {
-              if (!window.confirm(`ลบ "${editing.name}" ออกจากคลัง? บอร์ดของลูกค้าที่ใช้ชิ้นนี้อยู่จะไม่เห็นชิ้นนี้`)) return;
+              const ok = await ask({ title: `ลบ "${editing.name}" ออกจากคลัง?`, body: "บอร์ดของลูกค้าที่ใช้ชิ้นนี้อยู่จะไม่เห็นชิ้นนี้", ok: "ลบ", danger: true });
+              if (!ok) return;
               await deleteAsset(editing.id);
               setEditing(null);
             })
           }
         />
       )}
+      {askDialog}
     </div>
   );
 }

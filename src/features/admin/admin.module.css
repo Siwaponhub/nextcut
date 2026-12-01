@@ -873,3 +873,22 @@
 .coverPick button[aria-checked="true"] {
   border-color: var(--a-pink, #ff8fab);
 }
+
+/* หน้าต่างถามในหลังร้าน */
+.dangerSolid {
+  background: #c0392b;
+  border-color: #8a1f1f;
+  color: #fff;
+}
+.askInput {
+  width: 100%;
+}
+.askActions {
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.askActions > * {
+  flex: 1 1 120px;
+}

@@ -43,6 +43,8 @@ import { printBill } from "@/features/access/model";
 import { DesignPager } from "./ui/DesignPager";
 import { addLinked, boardPieces, canLink, duplicateLinked, groupOf, hitVisible, linkingOn, pieceAt, piecesOf, removeLinked, reorderLinked, setPieces, syncLinked, transformLinked } from "./model/linked";
 import { PieceMap } from "./ui/PieceMap";
+import { useAsk } from "@/components/ui/useAsk";
+import { boothAsk } from "./askTheme";
 import { spotAt, spotKey, swapSpots, type Spot } from "./model/photoSpots";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
@@ -118,6 +120,7 @@ export default function BoothApp() {
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const [photos, setPhotos] = useState<PhotoMap>(() => new Map());
   const [saving, setSaving] = useState(false);
+  const [ask, askDialog] = useAsk(boothAsk);
   /** ถาด: ชิ้นที่เพิ่งหยิบจากถาด + แท็บ/ตำแหน่งที่เลื่อนไว้ (จำจนออกจากหน้าแต่ง) */
   const [trayItemId, setTrayItemId] = useState<string | null>(null);
   /** แบบตัดแบ่ง: ใบที่แตะล่าสุด (ชิ้นใหม่แบบใส่ใบเดียววางที่นี่) */
@@ -934,10 +937,17 @@ export default function BoothApp() {
           className={s.roundBtn}
           aria-label="เปลี่ยนแบบ"
           onClick={() => {
-            if (window.confirm("เปลี่ยนแบบใหม่? งานบนบอร์ดนี้จะถูกแทนที่")) {
+            void ask({
+              title: "เปลี่ยนแบบใหม่?",
+              body: "งานบนบอร์ดนี้จะถูกแทนที่",
+              ok: "เปลี่ยนแบบ",
+              danger: true,
+              icon: <CatMascot mood="hi" size={56} animate={false} />,
+            }).then((ok) => {
+              if (!ok) return;
               select(null);
               setStep("mode");
-            }
+            });
           }}
         >
           <Icon d={["m15 5-7 7 7 7"]} />
@@ -1010,7 +1020,8 @@ export default function BoothApp() {
       {preview && (
         <Showcase board={board} photos={photos} onClose={() => setPreview(false)} />
       )}
-      {closingDialog}
+      {askDialog}
+        {closingDialog}
     </main>
   );
 }

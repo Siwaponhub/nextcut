@@ -877,3 +877,21 @@
   background: var(--b-pink);
   font-weight: 600;
 }
+
+/* หน้าต่างถามในแอป (แทน alert/confirm ของเบราว์เซอร์) */
+.dangerBtn {
+  background: #e4574f;
+  color: #fff;
+}
+.askInput {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 2px solid var(--b-ink);
+  background: #fff;
+  color: var(--b-ink);
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}

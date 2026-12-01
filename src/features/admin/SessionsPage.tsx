@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsk } from "@/components/ui/useAsk";
+import { adminAsk } from "./askTheme";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -108,6 +110,7 @@ function startOfToday(now: number): number {
 type Busy = Record<string, boolean>;
 
 export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /** ตอนพัฒนา: ข้อมูลจำลอง ไม่ต่อ Firestore */ demo?: SessionRecord[] }) {
+  const [ask, askDialog] = useAsk(adminAsk);
   const now = useNow(15_000);
   const [list, setList] = useState<SessionRecord[] | null>(demo ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -294,8 +297,14 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
                               type="button"
                               disabled={busy[k("name")]}
                               onClick={() => {
-                                const v = window.prompt(`ชื่อเล่นของ ${x.label} (ว่าง = ลบชื่อ)`, x.guestName ?? "");
-                                if (v !== null) void run(k("name"), () => setGuestName(x.token, v));
+                                void ask({
+                                  title: `ชื่อเล่นของ ${x.label}`,
+                                  body: "เว้นว่าง = ลบชื่อ",
+                                  input: { value: x.guestName ?? "", label: "ชื่อเล่น", maxLength: 60, placeholder: "ชื่อเล่นลูกค้า" },
+                                  ok: "บันทึก",
+                                }).then((v) => {
+                                  if (v !== null) void run(k("name"), () => setGuestName(x.token, v));
+                                });
                               }}
                             >
                               {x.guestName ? "แก้ชื่อลูกค้า" : "ใส่ชื่อลูกค้า"}
@@ -316,8 +325,14 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
                               type="button"
                               disabled={busy[k("rel")]}
                               onClick={() => {
-                                if (window.confirm(`ให้ ${x.label} สแกนใหม่? เครื่องเดิมจะต้องกด "เริ่มแต่งรูป" ใหม่ งานที่ยังไม่ได้ส่งบนเครื่องเดิมไม่ย้ายตามมา`))
-                                  void run(k("rel"), () => releaseDevice(x.token));
+                                void ask({
+                                  title: `ให้ ${displayName(x)} สแกนใหม่?`,
+                                  body: 'เครื่องเดิมจะต้องกด "เริ่มแต่งรูป" ใหม่ งานที่ยังไม่ได้ส่งบนเครื่องเดิมไม่ย้ายตามมา',
+                                  ok: "ให้สแกนใหม่",
+                                  danger: true,
+                                }).then((ok) => {
+                                  if (ok) void run(k("rel"), () => releaseDevice(x.token));
+                                });
                               }}
                             >
                               ให้สแกนใหม่
@@ -422,6 +437,7 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
       {settings && <SettingsDialog onClose={() => setSettings(false)} onForgot={onLockedOut} />}
       {pricing && <PricingDialog shop={shop} onClose={() => setPricing(false)} />}
       {printsFor && list?.find((x) => x.token === printsFor) && <PrintsDialog session={list.find((x) => x.token === printsFor)!} onClose={() => setPrintsFor(null)} />}
+      {askDialog}
     </div>
   );
 }

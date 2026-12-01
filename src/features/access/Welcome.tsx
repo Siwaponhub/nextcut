@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsk } from "@/components/ui/useAsk";
+import { boothAsk } from "@/features/booth/askTheme";
 import { useMemo, useState } from "react";
 import { browserName, detectBrowser, externalOpenUrl, openSteps } from "./browserHint";
 import s from "@/features/booth/booth.module.css";
@@ -19,6 +21,7 @@ const APP_NAME: Record<string, string> = {
  * เพราะ session ผูกกับที่เก็บข้อมูลของแอปที่กดเริ่ม ถ้าเริ่มในแอปอื่นแล้วย้ายทีหลังจะเข้าไม่ได้
  */
 export function Welcome({ label, busy, onStart, userAgent }: { label: string; busy: boolean; onStart: (guestName: string) => void; userAgent?: string }) {
+  const [ask, askDialog] = useAsk(boothAsk);
   const ctx = useMemo(() => detectBrowser(userAgent ?? navigator.userAgent), [userAgent]);
   const href = typeof window !== "undefined" ? window.location.href : "";
   const openUrl = externalOpenUrl(ctx, href);
@@ -34,7 +37,8 @@ export function Welcome({ label, busy, onStart, userAgent }: { label: string; bu
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      window.prompt("คัดลอกลิงก์นี้", href);
+      // คัดลอกเองไม่ได้ (แอปบางตัวไม่อนุญาต): แสดงลิงก์ให้กดค้างคัดลอก
+      void ask({ title: "คัดลอกลิงก์", body: "กดค้างที่ลิงก์แล้วเลือก \"คัดลอก\"", input: { value: href, label: "ลิงก์", readOnly: true }, ok: "เสร็จ", cancel: null });
     }
   };
 
@@ -100,6 +104,7 @@ export function Welcome({ label, busy, onStart, userAgent }: { label: string; bu
         </button>
         <p className={s.fine}>หนึ่ง session ใช้ได้มือถือเครื่องเดียว · ระบบผูกเครื่องตอนกดเริ่ม</p>
       </div>
+      {askDialog}
     </main>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsk } from "@/components/ui/useAsk";
+import { adminAsk } from "./askTheme";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import type { SessionRecord } from "@/features/access/model";
@@ -12,6 +14,7 @@ export function boothUrl(token: string): string {
 
 /** QR เต็มจอให้ลูกค้าสแกน + คัดลอกลิงก์ / ดาวน์โหลด PNG */
 export function QrDialog({ session, onClose }: { session: SessionRecord; onClose: () => void }) {
+  const [ask, askDialog] = useAsk(adminAsk);
   const url = boothUrl(session.token);
   const [svg, setSvg] = useState("");
   const [copied, setCopied] = useState(false);
@@ -46,7 +49,7 @@ export function QrDialog({ session, onClose }: { session: SessionRecord; onClose
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      window.prompt("คัดลอกลิงก์นี้", url);
+      void ask({ title: "คัดลอกลิงก์", body: "กดค้างที่ลิงก์แล้วเลือก \"คัดลอก\"", input: { value: url, label: "ลิงก์", readOnly: true }, ok: "เสร็จ", cancel: null });
     }
   };
 
@@ -73,6 +76,7 @@ export function QrDialog({ session, onClose }: { session: SessionRecord; onClose
           </button>
         </div>
       </div>
+      {askDialog}
     </div>
   );
 }

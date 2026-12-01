@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsk } from "@/components/ui/useAsk";
+import { adminAsk } from "./askTheme";
 import { useEffect, useMemo, useState } from "react";
 import { displayName, printBill, type SessionRecord } from "@/features/access/model";
 import { describeError, markPaid, markPrinted, subscribePrints, type PrintRecord } from "@/features/access/repo";
@@ -52,6 +54,7 @@ async function saveFiles(files: File[]): Promise<void> {
  * แบบที่ตัดแบ่ง: รูปมีขีดนำตัดที่ขอบกระดาษอยู่แล้ว (วาดตอนลูกค้าส่ง)
  */
 export function PrintsDialog({ session, onClose }: { session: SessionRecord; onClose: () => void }) {
+  const [ask, askDialog] = useAsk(adminAsk);
   const [prints, setPrints] = useState<PrintRecord[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,8 +135,14 @@ export function PrintsDialog({ session, onClose }: { session: SessionRecord; onC
               className={`${s.btn} ${s.danger}`}
               disabled={busy !== null}
               onClick={() => {
-                if (window.confirm(`พิมพ์ครบแล้ว? ไฟล์รูป ${prints.length} รูปของ ${session.label} จะถูกลบจากระบบ (ลบแล้วกู้คืนไม่ได้)`))
-                  void act("done", () => markPrinted(session.token, prints.map((p) => p.id)));
+                void ask({
+                  title: "พิมพ์ครบแล้ว?",
+                  body: `ไฟล์รูป ${prints.length} รูปของ ${displayName(session)} จะถูกลบจากระบบ ลบแล้วกู้คืนไม่ได้`,
+                  ok: "พิมพ์แล้ว ลบไฟล์",
+                  danger: true,
+                }).then((ok) => {
+                  if (ok) void act("done", () => markPrinted(session.token, prints.map((p) => p.id)));
+                });
               }}
             >
               พิมพ์แล้ว (ลบไฟล์)
@@ -144,6 +153,7 @@ export function PrintsDialog({ session, onClose }: { session: SessionRecord; onC
           </button>
         </div>
       </div>
+      {askDialog}
     </div>
   );
 }
