@@ -10,6 +10,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
   type DocumentData,
@@ -17,7 +18,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { describeError, ensureDeviceUser, firestore } from "@/lib/firebase/client";
-import { newToken, type SessionRecord } from "./model";
+import { DEFAULT_SHOP_CONFIG, LEGACY_PLAN, newToken, type SessionPlan, type SessionRecord, type ShopConfig } from "./model";
 
 /** อ่าน/เขียน session, เครื่องของร้าน และรหัสร้านใน Firestore (กฎอยู่ใน firestore.rules) */
 
@@ -40,6 +41,21 @@ function toRecord(snap: DocumentSnapshot<DocumentData>): SessionRecord | null {
     closeRequestedAt: ms(d.closeRequestedAt),
     closedAt: ms(d.closedAt),
     closedBy: typeof d.closedBy === "string" ? d.closedBy : undefined,
+    plan: toPlan(d.plan),
+    designsDone: typeof d.designsDone === "number" ? d.designsDone : 0,
+    prints: d.prints && typeof d.prints === "object" ? { designs: Number(d.prints.designs ?? 0), copies: Number(d.prints.copies ?? 0) } : undefined,
+    paidAt: ms(d.paidAt),
+    printedAt: ms(d.printedAt),
+  };
+}
+
+function toPlan(p: unknown): SessionPlan {
+  if (!p || typeof p !== "object") return LEGACY_PLAN;
+  const o = p as Record<string, unknown>;
+  return {
+    designQuota: typeof o.designQuota === "number" ? o.designQuota : null,
+    includedPrints: typeof o.includedPrints === "number" ? o.includedPrints : 1,
+    extraPrintPrice: typeof o.extraPrintPrice === "number" ? o.extraPrintPrice : 0,
   };
 }
 
@@ -110,7 +126,7 @@ export function subscribeSessions(onData: (list: SessionRecord[]) => void, onErr
   );
 }
 
-export async function createSession(input: { label: string; durationMin: number | null; open: boolean }): Promise<string> {
+export async function createSession(input: { label: string; durationMin: number | null; open: boolean; plan: SessionPlan }): Promise<string> {
   const user = await ensureDeviceUser();
   const token = newToken();
   const b = writeBatch(firestore());
@@ -118,6 +134,8 @@ export async function createSession(input: { label: string; durationMin: number 
     label: input.label.trim().slice(0, 40),
     status: input.open ? "open" : "pending",
     durationMin: input.durationMin,
+    plan: input.plan,
+    designsDone: 0,
     createdAt: serverTimestamp(),
     createdBy: user.uid,
     ...(input.open ? { openedAt: serverTimestamp() } : {}),
@@ -207,3 +225,32 @@ export const finishSession = (token: string) =>
     closedAt: serverTimestamp(),
     closedBy: "customer",
   });
+
+// ---------------- แพ็ก / ราคา (ข้อ 29) ----------------
+
+/** แพ็กสำเร็จรูป + ราคาปริ้นเพิ่ม (`config/shop` · อ่าน/เขียนได้เฉพาะเครื่องของร้าน) */
+export function subscribeShopConfig(onData: (c: ShopConfig) => void): () => void {
+  return onSnapshot(
+    doc(firestore(), "config", "shop"),
+    (snap) => {
+      const d = snap.data();
+      if (!d) return onData(DEFAULT_SHOP_CONFIG);
+      const packages = Array.isArray(d.packages)
+        ? (d.packages as Record<string, unknown>[]).map((p, i) => ({
+            id: String(p.id ?? `p${i}`),
+            name: String(p.name ?? ""),
+            designQuota: typeof p.designQuota === "number" ? p.designQuota : null,
+            includedPrints: typeof p.includedPrints === "number" ? p.includedPrints : 1,
+          }))
+        : DEFAULT_SHOP_CONFIG.packages;
+      onData({ packages, extraPrintPrice: typeof d.extraPrintPrice === "number" ? d.extraPrintPrice : DEFAULT_SHOP_CONFIG.extraPrintPrice });
+    },
+    () => onData(DEFAULT_SHOP_CONFIG),
+  );
+}
+
+export const saveShopConfig = (c: ShopConfig) => setDoc(doc(firestore(), "config", "shop"), { packages: c.packages.slice(0, 12), extraPrintPrice: c.extraPrintPrice });
+
+/** เพิ่ม/ลดโควตาแบบของ session (ไม่ต่ำกว่าที่ลูกค้าทำไปแล้ว) */
+export const setDesignQuota = (token: string, quota: number | null) => updateDoc(sessionRef(token), { "plan.designQuota": quota });
+export const markPaid = (token: string) => updateDoc(sessionRef(token), { paidAt: serverTimestamp() });

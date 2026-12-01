@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   adminView,
+  LEGACY_PLAN,
+  printBill,
+  quotaLeft,
+  validPlan,
   canCloseNow,
   formatDuration,
   isValidToken,
@@ -17,6 +21,8 @@ const base = (over: Partial<SessionRecord> = {}): SessionRecord => ({
   label: "คิว 1",
   status: "open",
   durationMin: null,
+  plan: LEGACY_PLAN,
+  designsDone: 0,
   createdAt: T0,
   openedAt: T0,
   ...over,
@@ -104,5 +110,26 @@ describe("ตัวช่วย", () => {
     expect(formatDuration(18 * 60_000)).toBe("18 นาที");
     expect(formatDuration(130 * 60_000)).toBe("2 ชม. 10 นาที");
     expect(formatDuration(120 * 60_000)).toBe("2 ชม.");
+  });
+});
+
+describe("แพ็ก session: โควตาแบบ + ปริ้นเพิ่ม", () => {
+  const plan = { designQuota: 3, includedPrints: 1, extraPrintPrice: 20 };
+  it("โควตาเหลือ · ไม่จำกัด = null · ไม่ติดลบ", () => {
+    expect(quotaLeft({ plan, designsDone: 1 })).toBe(2);
+    expect(quotaLeft({ plan, designsDone: 5 })).toBe(0);
+    expect(quotaLeft({ plan: { ...plan, designQuota: null }, designsDone: 9 })).toBeNull();
+  });
+  it("ปริ้น 3 แผ่น แพ็กรวม 1 = เพิ่ม 2 แผ่น 40 บาท · ไม่เกินแพ็ก = 0", () => {
+    expect(printBill(plan, 3)).toEqual({ included: 1, extra: 2, owed: 40 });
+    expect(printBill({ ...plan, includedPrints: 2 }, 1)).toEqual({ included: 1, extra: 0, owed: 0 });
+    expect(printBill(plan, 0)).toEqual({ included: 0, extra: 0, owed: 0 });
+  });
+  it("ตรวจแพ็ก", () => {
+    expect(validPlan(plan)).toBe(true);
+    expect(validPlan({ ...plan, designQuota: null })).toBe(true);
+    expect(validPlan({ ...plan, designQuota: 0 })).toBe(false);
+    expect(validPlan({ ...plan, includedPrints: 1.5 })).toBe(false);
+    expect(validPlan({ ...plan, extraPrintPrice: -1 })).toBe(false);
   });
 });

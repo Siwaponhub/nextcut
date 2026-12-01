@@ -31,6 +31,66 @@ export interface SessionRecord {
   closedAt?: number;
   /** uid เครื่องของร้าน หรือ 'customer' ถ้าลูกค้าปิดเองหลังเซฟ */
   closedBy?: string;
+  /** แพ็กของ session (ข้อ 29): ทำได้กี่แบบ (null = ไม่จำกัด) · ปริ้นรวมกี่แผ่น · ราคาแผ่นที่เพิ่ม (บาท) */
+  plan: SessionPlan;
+  /** แบบที่ลูกค้ากด "เสร็จ" แล้ว (นับโควตา) */
+  designsDone: number;
+  /** สรุปรูปที่ส่งให้ร้าน: จำนวนแบบ และจำนวนแผ่นที่ลูกค้าเลือกปริ้นรวม */
+  prints?: { designs: number; copies: number };
+  /** พนักงานรับเงินส่วนเกินแล้ว / พิมพ์แล้ว */
+  paidAt?: number;
+  printedAt?: number;
+}
+
+export interface SessionPlan {
+  designQuota: number | null;
+  includedPrints: number;
+  extraPrintPrice: number;
+}
+
+/** session เก่าที่ไม่มีแพ็ก: ไม่จำกัดแบบ ปริ้น 1 แผ่น ไม่มีราคาเพิ่ม */
+export const LEGACY_PLAN: SessionPlan = { designQuota: null, includedPrints: 1, extraPrintPrice: 0 };
+
+/** แพ็กสำเร็จรูปที่ร้านตั้งไว้ (ปุ่มลัดตอนเปิด session) */
+export interface ShopPackage {
+  id: string;
+  name: string;
+  designQuota: number | null;
+  includedPrints: number;
+}
+
+export interface ShopConfig {
+  packages: ShopPackage[];
+  /** ราคาปริ้นเพิ่มต่อแผ่น (บาท) */
+  extraPrintPrice: number;
+}
+
+export const DEFAULT_SHOP_CONFIG: ShopConfig = {
+  packages: [
+    { id: "p3", name: "3 แบบ · ปริ้น 1", designQuota: 3, includedPrints: 1 },
+    { id: "p3x2", name: "3 แบบ · ปริ้น 2", designQuota: 3, includedPrints: 2 },
+    { id: "pinf", name: "ไม่จำกัด · ปริ้น 2", designQuota: null, includedPrints: 2 },
+  ],
+  extraPrintPrice: 20,
+};
+
+/** โควตาที่เหลือ (null = ไม่จำกัด) */
+export function quotaLeft(s: Pick<SessionRecord, "plan" | "designsDone">): number | null {
+  return s.plan.designQuota === null ? null : Math.max(0, s.plan.designQuota - s.designsDone);
+}
+
+/** ยอดปริ้น: รวมในแพ็กกี่แผ่น เกินกี่แผ่น ต้องจ่ายเพิ่มเท่าไหร่ */
+export function printBill(plan: SessionPlan, copies: number): { included: number; extra: number; owed: number } {
+  const c = Math.max(0, Math.floor(copies));
+  const included = Math.min(c, plan.includedPrints);
+  const extra = c - included;
+  return { included, extra, owed: extra * plan.extraPrintPrice };
+}
+
+/** ตรวจแพ็กที่กรอก: แบบ 1–50 หรือไม่จำกัด · ปริ้นรวม 0–20 · ราคา 0–9999 */
+export function validPlan(p: SessionPlan): boolean {
+  const intIn = (v: number, lo: number, hi: number) => Number.isInteger(v) && v >= lo && v <= hi;
+  return (p.designQuota === null || intIn(p.designQuota, 1, 50)) && intIn(p.includedPrints, 0, 20) && intIn(p.extraPrintPrice, 0, 9999);
 }
 
 export type DenyReason = "not-found" | "not-open" | "claimed-by-other" | "ended" | "cancelled";

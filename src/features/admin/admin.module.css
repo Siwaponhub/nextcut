@@ -633,3 +633,9 @@
 .fieldInline input {
   color-scheme: light;
 }
+.planRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}

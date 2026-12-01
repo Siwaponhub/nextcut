@@ -8,8 +8,15 @@ import {
   formatClock,
   formatDuration,
   nextLabel,
+  DEFAULT_SHOP_CONFIG,
+  printBill,
+  quotaLeft,
+  validPlan,
   type AdminPhase,
+  type SessionPlan,
   type SessionRecord,
+  type ShopConfig,
+  type ShopPackage,
 } from "@/features/access/model";
 import {
   cancelCloseRequest,
@@ -23,7 +30,10 @@ import {
   openSession,
   releaseDevice,
   requestClose,
+  saveShopConfig,
+  setDesignQuota,
   subscribeSessions,
+  subscribeShopConfig,
 } from "@/features/access/repo";
 import { QrDialog } from "./QrDialog";
 import s from "./admin.module.css";
@@ -70,6 +80,16 @@ function timeText(x: SessionRecord, now: number): string {
   return x.status === "pending" ? `สร้าง ${formatDuration(now - since)}ก่อน` : `เปิดมา ${formatDuration(now - since)}`;
 }
 
+/** แพ็กของ session: "แบบ 1/3 · ปริ้น 2 แผ่น (รวม 1) · ค้างจ่าย ฿20" */
+function planText(x: SessionRecord): string {
+  const q = x.plan.designQuota === null ? `แบบ ${x.designsDone} (ไม่จำกัด)` : `แบบ ${x.designsDone}/${x.plan.designQuota}`;
+  const copies = x.prints?.copies ?? 0;
+  const bill = printBill(x.plan, copies);
+  const owed = bill.owed && !x.paidAt ? ` · ค้างจ่าย ฿${bill.owed}` : bill.owed ? ` · จ่ายแล้ว ฿${bill.owed}` : "";
+  const left = quotaLeft(x);
+  return `${q}${left === 0 ? " (ครบ)" : ""} · ปริ้น ${copies} แผ่น (รวมในแพ็ก ${x.plan.includedPrints})${owed}`;
+}
+
 function startOfToday(now: number): number {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
@@ -88,6 +108,9 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
   const [busy, setBusy] = useState<Busy>({});
   const [showClosed, setShowClosed] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [shop, setShop] = useState<ShopConfig>(DEFAULT_SHOP_CONFIG);
+  const [pricing, setPricing] = useState(false);
+  useEffect(() => subscribeShopConfig(setShop), []);
 
   useEffect(
     () =>
@@ -143,6 +166,9 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
         <Link className={s.linkBtn} href="/">
           ไปหน้าพิมพ์ (NextCut)
         </Link>
+        <button type="button" className={s.btn} onClick={() => setPricing(true)}>
+          แพ็ก & ราคา
+        </button>
         <button type="button" className={s.iconBtn} aria-label="ตั้งค่าเครื่องนี้" onClick={() => setSettings(true)}>
           ⚙
         </button>
@@ -203,6 +229,9 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
                   <span>{activityText(x, now)}</span>
                   <span className={s.time}>{timeText(x, now)}</span>
                 </div>
+                <div className={s.itemInfo}>
+                  <span>{planText(x)}</span>
+                </div>
                 <div className={s.itemActions}>
                   {x.status === "pending" ? (
                     <>
@@ -232,6 +261,16 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
                           }}
                         >
                           ให้สแกนใหม่
+                        </button>
+                      )}
+                      {x.plan.designQuota !== null && (
+                        <button
+                          type="button"
+                          className={`${s.btn} ${s.sm}`}
+                          disabled={busy[k("quota")]}
+                          onClick={() => run(k("quota"), () => setDesignQuota(x.token, (x.plan.designQuota ?? 0) + 1))}
+                        >
+                          +1 แบบ
                         </button>
                       )}
                       {x.durationMin !== null && (
@@ -290,8 +329,9 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
           open={creating.open}
           defaultLabel={nextLabel((list ?? []).filter((x) => x.createdAt >= startOfToday(now)))}
           onClose={() => setCreating(null)}
-          onCreate={async (label, durationMin) => {
-            const token = await createSession({ label, durationMin, open: creating.open });
+          shop={shop}
+          onCreate={async (label, plan) => {
+            const token = await createSession({ label, durationMin: null, open: creating.open, plan });
             setCreating(null);
             setQrToken(token);
           }}
@@ -338,47 +378,52 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
       )}
 
       {settings && <SettingsDialog onClose={() => setSettings(false)} onForgot={onLockedOut} />}
+      {pricing && <PricingDialog shop={shop} onClose={() => setPricing(false)} />}
     </div>
   );
 }
 
-const DURATIONS: { label: string; min: number | null }[] = [
-  { label: "ไม่มีกำหนด", min: null },
-  { label: "15 นาที", min: 15 },
-  { label: "30 นาที", min: 30 },
-  { label: "60 นาที", min: 60 },
-];
+/** ตัวเลขในช่องกรอก (ว่าง = NaN) */
+const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
 
 function CreateDialog({
   open,
   defaultLabel,
+  shop,
   onClose,
   onCreate,
 }: {
   open: boolean;
   defaultLabel: string;
+  shop: ShopConfig;
   onClose: () => void;
-  onCreate: (label: string, durationMin: number | null) => Promise<void>;
+  onCreate: (label: string, plan: SessionPlan) => Promise<void>;
 }) {
+  const first = shop.packages[0];
   const [label, setLabel] = useState(defaultLabel);
-  const [dur, setDur] = useState<number | null>(null);
-  const [custom, setCustom] = useState("");
+  const [pkg, setPkg] = useState<string | null>(first?.id ?? null);
+  const [unlimited, setUnlimited] = useState(first ? first.designQuota === null : false);
+  const [quota, setQuota] = useState(String(first?.designQuota ?? 3));
+  const [prints, setPrints] = useState(String(first?.includedPrints ?? 1));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const pick = (p: ShopPackage) => {
+    setPkg(p.id);
+    setUnlimited(p.designQuota === null);
+    if (p.designQuota !== null) setQuota(String(p.designQuota));
+    setPrints(String(p.includedPrints));
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    let minutes = dur;
-    if (custom.trim()) {
-      const n = Number(custom);
-      if (!Number.isInteger(n) || n < 1 || n > 600) return setError("กำหนดเองได้ 1–600 นาที");
-      minutes = n;
-    }
+    const plan: SessionPlan = { designQuota: unlimited ? null : num(quota), includedPrints: num(prints), extraPrintPrice: shop.extraPrintPrice };
     if (!label.trim()) return setError("ใส่ชื่อคิว");
+    if (!validPlan(plan)) return setError("ทำได้ 1–50 แบบ (หรือไม่จำกัด) · ปริ้นรวม 0–20 แผ่น");
     setBusy(true);
     try {
-      await onCreate(label, minutes);
+      await onCreate(label, plan);
     } catch (err) {
       setError(describeError(err));
       setBusy(false);
@@ -395,32 +440,110 @@ function CreateDialog({
           ชื่อคิว
           <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} autoFocus />
         </label>
-        <fieldset className={s.fieldset}>
-          <legend>ระยะเวลา</legend>
-          <div className={s.chips}>
-            {DURATIONS.map((d) => (
-              <button
-                key={d.label}
-                type="button"
-                className={s.chip}
-                aria-pressed={!custom && dur === d.min}
-                onClick={() => {
-                  setDur(d.min);
-                  setCustom("");
-                }}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
+        {shop.packages.length > 0 && (
+          <fieldset className={s.fieldset}>
+            <legend>แพ็ก</legend>
+            <div className={s.chips}>
+              {shop.packages.map((p) => (
+                <button key={p.id} type="button" className={s.chip} aria-pressed={pkg === p.id} onClick={() => pick(p)}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <div className={s.planRow}>
           <label className={s.fieldInline}>
-            หรือกำหนดเอง
-            <input inputMode="numeric" placeholder="นาที" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, ""))} />
+            ทำได้
+            <input inputMode="numeric" value={unlimited ? "" : quota} disabled={unlimited} onChange={(e) => (setQuota(e.target.value.replace(/\D/g, "")), setPkg(null))} style={{ width: 56 }} aria-label="จำนวนแบบที่ทำได้" />
+            แบบ
           </label>
-        </fieldset>
+          <label className={s.fieldInline}>
+            <input type="checkbox" checked={unlimited} onChange={(e) => (setUnlimited(e.target.checked), setPkg(null))} />
+            ไม่จำกัด
+          </label>
+        </div>
+        <label className={s.fieldInline}>
+          ปริ้นรวม
+          <input inputMode="numeric" value={prints} onChange={(e) => (setPrints(e.target.value.replace(/\D/g, "")), setPkg(null))} style={{ width: 56 }} aria-label="จำนวนแผ่นที่รวมในแพ็ก" />
+          แผ่น
+        </label>
+        <p className={s.muted}>ปริ้นเพิ่มแผ่นละ ฿{shop.extraPrintPrice} (ลูกค้าเห็นราคานี้ในแอป) · เปลี่ยนราคาที่ปุ่ม “แพ็ก & ราคา”</p>
         {error && <p className={s.error} role="alert">{error}</p>}
         <button type="submit" className={`${s.btn} ${s.primary}`} disabled={busy}>
           {busy ? "กำลังสร้าง…" : open ? "สร้างและเปิด แล้วแสดง QR" : "สร้าง"}
+        </button>
+        <button type="button" className={s.btn} onClick={onClose}>
+          ยกเลิก
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** ตั้งแพ็กสำเร็จรูป (ปุ่มลัดตอนเปิด session) และราคาปริ้นเพิ่มต่อแผ่น */
+function PricingDialog({ shop, onClose }: { shop: ShopConfig; onClose: () => void }) {
+  const [rows, setRows] = useState(() => shop.packages.map((p) => ({ ...p, quota: p.designQuota === null ? "" : String(p.designQuota), prints: String(p.includedPrints) })));
+  const [price, setPrice] = useState(String(shop.extraPrintPrice));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const patch = (i: number, p: Partial<(typeof rows)[number]>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x)));
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const packages: ShopPackage[] = rows
+      .filter((r) => r.name.trim())
+      .map((r) => ({ id: r.id, name: r.name.trim().slice(0, 30), designQuota: r.quota === "" ? null : num(r.quota), includedPrints: num(r.prints) }));
+    const extraPrintPrice = num(price);
+    if (packages.some((p) => !validPlan({ designQuota: p.designQuota, includedPrints: p.includedPrints, extraPrintPrice: 0 }))) return setError("แต่ละแพ็ก: ทำได้ 1–50 แบบ (ว่าง = ไม่จำกัด) · ปริ้นรวม 0–20 แผ่น");
+    if (!validPlan({ designQuota: null, includedPrints: 0, extraPrintPrice })) return setError("ราคาปริ้นเพิ่ม 0–9999 บาท");
+    setBusy(true);
+    try {
+      await saveShopConfig({ packages, extraPrintPrice });
+      onClose();
+    } catch (err) {
+      setError(describeError(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={s.scrim} role="dialog" aria-modal="true" aria-labelledby="pricing-title" onClick={onClose}>
+      <form className={s.dialog} onSubmit={save} onClick={(e) => e.stopPropagation()}>
+        <h2 id="pricing-title" className={s.h2}>
+          แพ็ก & ราคา
+        </h2>
+        <label className={s.fieldInline}>
+          ปริ้นเพิ่มแผ่นละ ฿
+          <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} style={{ width: 72 }} />
+        </label>
+        <p className={s.muted}>แพ็ก = ปุ่มลัดตอนเปิด session · ช่อง “แบบ” ว่าง = ไม่จำกัด</p>
+        <ul className={s.catList}>
+          {rows.map((r, i) => (
+            <li key={r.id} className={s.catEdit}>
+              <input value={r.name} onChange={(e) => patch(i, { name: e.target.value })} placeholder="ชื่อแพ็ก" maxLength={30} aria-label="ชื่อแพ็ก" />
+              <input inputMode="numeric" value={r.quota} onChange={(e) => patch(i, { quota: e.target.value.replace(/\D/g, "") })} placeholder="∞" style={{ width: 48, flex: "0 0 auto" }} aria-label="จำนวนแบบ" />
+              <span className={s.muted}>แบบ</span>
+              <input inputMode="numeric" value={r.prints} onChange={(e) => patch(i, { prints: e.target.value.replace(/\D/g, "") })} style={{ width: 48, flex: "0 0 auto" }} aria-label="ปริ้นรวม" />
+              <span className={s.muted}>แผ่น</span>
+              <button type="button" className={`${s.chip} ${s.mini}`} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`ลบแพ็ก ${r.name}`}>
+                ลบ
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className={s.btn}
+          disabled={rows.length >= 12}
+          onClick={() => setRows((x) => [...x, { id: `p${Date.now().toString(36)}`, name: "", designQuota: 3, includedPrints: 1, quota: "3", prints: "1" }])}
+        >
+          + เพิ่มแพ็ก
+        </button>
+        {error && <p className={s.error} role="alert">{error}</p>}
+        <button type="submit" className={`${s.btn} ${s.primary}`} disabled={busy}>
+          {busy ? "กำลังบันทึก…" : "บันทึก"}
         </button>
         <button type="button" className={s.btn} onClick={onClose}>
           ยกเลิก
