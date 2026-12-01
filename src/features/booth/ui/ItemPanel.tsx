@@ -38,6 +38,9 @@ function Proxy({ item, photos }: { item: Item; photos: PhotoMap }) {
 
 export type ItemAction = "front" | "back" | "duplicate" | "delete" | "done";
 
+/** สีกรอบรูป: ขาว ครีม ชมพู พีช เหลือง มิ้นต์ ฟ้า ม่วง น้ำตาล ดำ */
+export const FRAME_COLORS = ["#FFFFFF", "#FFF4E3", "#FFD1DC", "#FFD8BE", "#FFF0A8", "#CDEFD9", "#CFE6FF", "#DCD3FF", "#A0674B", "#2B2626"];
+
 /**
  * แผงปรับชิ้นที่เลือก (PHOTOBOOTH_PLAN.md ข้อ 11)
  * แพด: นิ้วเดียวลาก = เลื่อน · สองนิ้วบีบ/บิด = ขยาย/หมุน · ล้อเมาส์ = ขยาย, Shift+ล้อ = หมุน
@@ -53,6 +56,7 @@ export function ItemPanel({
   onAddPhotos,
   onEditText,
   pieceMap,
+  frameColor,
   linkedCount = 0,
   strip,
   targets,
@@ -63,6 +67,8 @@ export function ItemPanel({
   linkedCount?: number;
   /** แบบตัดแบ่ง: ผังใบ (อยู่ที่ใบไหน) */
   pieceMap?: React.ReactNode;
+  /** กรอบรูป: สีกรอบ */
+  frameColor?: { value: string; onPick: (c: string) => void };
   /** กรอบรูป: ปุ่มเลือก กรอบ/รูป n ว่าแพดคุมอะไร */
   targets?: React.ReactNode;
   /** แถบรูปย่อทุกชิ้น (สลับชิ้น) แสดงเหนือแพด */
@@ -147,6 +153,22 @@ export function ItemPanel({
         </button>
       </div>
       {pieceMap}
+      {frameColor && (
+        <div className={s.colorStrip} role="radiogroup" aria-label="สีกรอบ">
+          {FRAME_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={frameColor.value.toLowerCase() === c.toLowerCase()}
+              className={s.swatch}
+              style={{ background: c }}
+              onClick={() => frameColor.onPick(c)}
+              aria-label={`สีกรอบ ${c}`}
+            />
+          ))}
+        </div>
+      )}
 
       {strip}
       {targets}

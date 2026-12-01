@@ -874,6 +874,11 @@ export default function BoothApp() {
           strip={strip}
           onChange={(t) => live((b) => transformLinked(b, selected.id, t))}
           linkedCount={selected.link ? groupOf(board, selected.id).length : 0}
+          frameColor={
+            isFrame(selected)
+              ? { value: selected.color, onPick: (c) => change((b) => syncLinked(patchItem(b, selected.id, { color: c } as Partial<Item>), selected.id)) }
+              : undefined
+          }
           pieceMap={
             canLink(board) ? (
               <PieceMap

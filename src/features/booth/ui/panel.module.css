@@ -717,3 +717,16 @@
   display: inline-grid;
   place-items: center;
 }
+
+/* สีกรอบรูป: แถวเดียว เลื่อนได้ */
+.colorStrip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 0 0 auto;
+  padding: 4px 2px;
+}
+.colorStrip .swatch {
+  flex: 0 0 auto;
+}
