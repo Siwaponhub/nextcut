@@ -480,8 +480,8 @@ export default function BoothApp() {
           board={board}
           photos={photos}
           title={celebrate ? "เซฟแล้ว เก่งมาก!" : "เสร็จแล้ว น่ารักมาก"}
-          mascot={<CatMascot key={celebrate} mood={celebrate ? "happy" : "hi"} size={72} />}
-          sub="เซฟเก็บไว้ แล้วส่งให้พนักงานพิมพ์ได้เลย · ไฟล์ 4×6 นิ้ว (1200×1800 px)"
+          mascot={<CatMascot key={celebrate} mood={celebrate ? "happy" : "hi"} size={40} animate={false} />}
+          sub="ไฟล์ 4×6 นิ้ว · ส่งให้พนักงานพิมพ์ได้เลย"
           actions={
             <>
               <button type="button" className={s.btn} onClick={() => setStep("edit")}>
@@ -499,8 +499,8 @@ export default function BoothApp() {
             </>
           }
           extra={
-            <button type="button" className={s.linkBtnPlain} onClick={() => save(false)} disabled={saving}>
-              ดาวน์โหลดเป็นไฟล์ PNG
+            <button type="button" className={`${s.linkBtnPlain} ${s.smallLink}`} onClick={() => save(false)} disabled={saving}>
+              ดาวน์โหลด PNG
             </button>
           }
         />
@@ -727,16 +727,7 @@ export default function BoothApp() {
       </div>
 
       {preview && (
-        <Showcase
-          board={board}
-          photos={photos}
-          sub="ตัวอย่าง · ภาพที่จะได้ 4×6 นิ้ว"
-          actions={
-            <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => setPreview(false)} autoFocus>
-              แต่งต่อ
-            </button>
-          }
-        />
+        <Showcase board={board} photos={photos} onClose={() => setPreview(false)} />
       )}
       {closingDialog}
     </main>

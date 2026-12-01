@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { BoardCanvas } from "../canvas/BoardCanvas";
 import type { PhotoMap } from "../canvas/draw";
 import type { Board } from "../model/types";
 import f from "./flow.module.css";
 
 /**
- * บอร์ดบนผนัง + โต๊ะ ไม่มีเครื่องมือ/เส้นตัด (พรีวิว และหน้าเสร็จ)
- * สลับ "ใส่กรอบตั้งโต๊ะ" / "ภาพอย่างเดียว"
+ * ภาพที่จะได้ 4×6 นิ้ว ไม่มีเครื่องมือ/เส้นตัด/กรอบ (PHOTOBOOTH_PLAN.md ข้อ 28) บนพื้นของธีม
+ * หน้าเสร็จ: ส่วนล่างกะทัดรัด (แมวเล็ก + หัวข้อ, คำอธิบายบรรทัดเดียว, ปุ่มแถวเดียว) ให้รูปใหญ่ที่สุด
+ * พรีวิว (onClose): รูปเกือบเต็มจอ มีปุ่ม "กลับไปแต่ง" ลอยด้านล่าง แตะตรงไหนก็ปิด
+ * จอกว้างแนวนอน: รูปซ้าย ส่วนควบคุมเป็นแถบแคบด้านขวา
  */
 export function Showcase({
   board,
@@ -18,39 +20,46 @@ export function Showcase({
   actions,
   extra,
   mascot,
+  onClose,
 }: {
-  /** มาสคอตข้างหัวข้อ (ธีมแมว) */
-  mascot?: ReactNode;
   board: Board;
   photos: PhotoMap;
   title?: string;
   sub?: string;
-  actions: ReactNode;
+  actions?: ReactNode;
   /** ลิงก์รองใต้ปุ่ม เช่น ดาวน์โหลดเป็นไฟล์ */
   extra?: ReactNode;
+  /** มาสคอตเล็กข้างหัวข้อ (ธีมแมว) */
+  mascot?: ReactNode;
+  /** โหมดพรีวิว: แตะที่ไหนก็ปิด */
+  onClose?: () => void;
 }) {
-  const [framed, setFramed] = useState(true);
-  return (
-    <div className={f.wall}>
-      <div className={f.table} />
-      <div className={f.showStage}>
-        <div className={f.frame} data-framed={framed || undefined}>
+  if (onClose) {
+    return (
+      <div className={`${f.show} ${f.showPreview}`} role="dialog" aria-modal="true" aria-label="ตัวอย่างภาพที่จะได้ 4×6 นิ้ว" onClick={onClose}>
+        <div className={f.showStage}>
           <BoardCanvas board={board} photos={photos} guides={false} label="ภาพที่จะได้ 4×6 นิ้ว" />
         </div>
+        <button type="button" className={f.previewClose} onClick={onClose} autoFocus>
+          กลับไปแต่ง
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className={f.show}>
+      <div className={f.showStage}>
+        <BoardCanvas board={board} photos={photos} guides={false} label="ภาพที่จะได้ 4×6 นิ้ว" />
       </div>
       <div className={f.showFoot}>
-        {mascot}
-        {title && <h1 className={f.h1}>{title}</h1>}
-        {sub && <p className={f.sub}>{sub}</p>}
-        <div className={f.toggle} role="group" aria-label="แบบพรีวิว">
-          <button type="button" aria-pressed={framed} onClick={() => setFramed(true)}>
-            ใส่กรอบตั้งโต๊ะ
-          </button>
-          <button type="button" aria-pressed={!framed} onClick={() => setFramed(false)}>
-            ภาพอย่างเดียว
-          </button>
-        </div>
-        <div className={f.showActions}>{actions}</div>
+        {(mascot || title) && (
+          <div className={f.showTitle}>
+            {mascot}
+            {title && <h1 className={f.h1}>{title}</h1>}
+          </div>
+        )}
+        {sub && <p className={f.showSub}>{sub}</p>}
+        {actions && <div className={f.showActions}>{actions}</div>}
         {extra}
       </div>
     </div>

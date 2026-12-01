@@ -710,6 +710,13 @@
 /* ปุ่มเซฟหน้าเสร็จ: เด่นสุดในหน้า */
 .saveBtn {
   flex: 1 1 auto;
-  min-height: 54px;
-  font-size: 18px;
+}
+/* ปุ่มในส่วนล่างของหน้าเสร็จ: เตี้ยลงให้รูปใหญ่ขึ้น (ข้อ 28) */
+.page [class*="showActions"] .btn {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 16px;
+}
+.smallLink {
+  font-size: 13px;
 }
