@@ -2,11 +2,34 @@
 
 import { useEffect } from "react";
 import type { ImageInfo, Page } from "@/types";
-import { loadImage, loadProject, pruneImages, saveProject } from "@/lib/storage";
+import { loadImage, loadProject, pruneImages, saveProject, takeHandoff } from "@/lib/storage";
+import { handoffPages, isBlankProject } from "@/lib/printHandoff";
 import { useEditor } from "@/store/editorStore";
 
 /** โหลดงานเก่าและไฟล์รูปจาก IndexedDB แล้วสร้าง url ให้รูป */
-async function restore(): Promise<{ pages: Page[] | null; pageIndex: number; images: Record<string, ImageInfo> }> {
+async function restore(): Promise<{ pages: Page[] | null; pageIndex: number; images: Record<string, ImageInfo>; fromShop: boolean }> {
+  const base = await restoreSaved();
+  // รูปจากหลังร้าน (ข้อ 29): แผ่น 4×6 เต็มแผ่นตามจำนวน ต่อท้ายงานเดิม (หรือแทนที่ถ้างานเดิมว่าง) แล้วไปที่แผ่นแรกของชุดนี้
+  const handoff = await takeHandoff().catch(() => null);
+  // ลบไฟล์รูปที่ไม่มีใครใช้ หลังรับรูปจากหลังร้านแล้วเท่านั้น (ไม่อย่างนั้นรูปที่เพิ่งส่งมาจะโดนลบ)
+  const prune = (keep: Record<string, ImageInfo>) => pruneImages(new Set(Object.keys(keep))).catch(() => {});
+  if (!handoff?.length) {
+    void prune(base.images);
+    return { ...base, fromShop: false };
+  }
+  const images = { ...base.images };
+  for (const it of handoff) {
+    const img = await loadImage(it.imageId);
+    if (img) images[it.imageId] = { url: URL.createObjectURL(img.blob), width: img.width, height: img.height };
+  }
+  const added = handoffPages(handoff.filter((it) => images[it.imageId]));
+  void prune(images);
+  if (!added.length) return { ...base, fromShop: false };
+  const keep = isBlankProject(base.pages) ? [] : (base.pages ?? []);
+  return { pages: [...keep, ...added], pageIndex: keep.length, images, fromShop: true };
+}
+
+async function restoreSaved(): Promise<{ pages: Page[] | null; pageIndex: number; images: Record<string, ImageInfo> }> {
   const saved = await loadProject();
   if (!saved) return { pages: null, pageIndex: 0, images: {} };
 
@@ -21,7 +44,6 @@ async function restore(): Promise<{ pages: Page[] | null; pageIndex: number; ima
     ...p,
     frames: p.frames.map((f) => (f.imageId && !images[f.imageId] ? { ...f, imageId: null } : f)),
   }));
-  pruneImages(new Set(Object.keys(images))).catch(() => {});
   return { pages, pageIndex: saved.pageIndex, images };
 }
 
@@ -36,7 +58,12 @@ export function useProjectPersistence(): void {
 
     if (!useEditor.getState().hydrated) {
       restore()
-        .then((r) => !cancelled && useEditor.getState().hydrate(r.pages, r.pageIndex, r.images))
+        .then((r) => {
+          if (cancelled) return;
+          useEditor.getState().hydrate(r.pages, r.pageIndex, r.images);
+          // รูปจากหลังร้าน: ไปขั้นใส่รูป/พิมพ์ทันที
+          if (r.fromShop) useEditor.getState().setStep("photo");
+        })
         .catch(() => !cancelled && useEditor.getState().hydrate(null, 0, {}));
     }
 

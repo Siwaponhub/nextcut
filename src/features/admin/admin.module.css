@@ -639,3 +639,47 @@
   gap: 12px;
   align-items: center;
 }
+/* รูปของ session (ข้อ 29) */
+.wideDialog {
+  width: min(100%, 720px);
+}
+.printGrid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  max-height: 55dvh;
+  overflow-y: auto;
+}
+.printGrid li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+.printGrid li[data-off] img {
+  opacity: 0.35;
+}
+.printGrid img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f4efe8;
+}
+.printBadge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 12px;
+}
+.printDl {
+  font-size: 12px;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   adminView,
   canCloseNow,
@@ -29,12 +29,14 @@ import {
   forgetDevice,
   openSession,
   releaseDevice,
+  purgeOldPrints,
   requestClose,
   saveShopConfig,
   setDesignQuota,
   subscribeSessions,
   subscribeShopConfig,
 } from "@/features/access/repo";
+import { PrintsDialog } from "./PrintsDialog";
 import { QrDialog } from "./QrDialog";
 import s from "./admin.module.css";
 
@@ -111,6 +113,14 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
   const [shop, setShop] = useState<ShopConfig>(DEFAULT_SHOP_CONFIG);
   const [pricing, setPricing] = useState(false);
   useEffect(() => subscribeShopConfig(setShop), []);
+  const [printsFor, setPrintsFor] = useState<string | null>(null);
+  // ลบรูปของ session ที่ปิดเกิน 3 วัน (ครั้งเดียวต่อการเปิดหน้า)
+  const purged = useRef(false);
+  useEffect(() => {
+    if (!list || purged.current) return;
+    purged.current = true;
+    purgeOldPrints(list).catch((e) => console.warn("ลบรูปเก่าไม่ได้", e));
+  }, [list]);
 
   useEffect(
     () =>
@@ -250,6 +260,11 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
                       <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setQrToken(x.token)}>
                         QR
                       </button>
+                      {(x.prints?.designs ?? 0) > 0 && (
+                        <button type="button" className={`${s.btn} ${s.primary} ${s.sm}`} onClick={() => setPrintsFor(x.token)}>
+                          รูป ({x.prints?.designs})
+                        </button>
+                      )}
                       {x.claimedBy !== undefined && (
                         <button
                           type="button"
@@ -317,8 +332,13 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
           {doneToday.map((x) => (
             <li key={x.token}>
               <span className={s.label}>{x.label}</span>
-              <span className={s.muted}>{activityText(x, now)}</span>
+              <span className={s.muted}>{(x.prints?.designs ?? 0) > 0 ? planText(x) : activityText(x, now)}</span>
               <span className={s.time}>{timeText(x, now)}</span>
+              {(x.prints?.designs ?? 0) > 0 && (
+                <button type="button" className={`${s.btn} ${s.sm} ${x.printedAt ? "" : s.primary}`} onClick={() => setPrintsFor(x.token)}>
+                  {x.printedAt ? "พิมพ์แล้ว" : `รูป (${x.prints?.designs})`}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -379,6 +399,7 @@ export function SessionsPage({ onLockedOut }: { onLockedOut: () => void }) {
 
       {settings && <SettingsDialog onClose={() => setSettings(false)} onForgot={onLockedOut} />}
       {pricing && <PricingDialog shop={shop} onClose={() => setPricing(false)} />}
+      {printsFor && list?.find((x) => x.token === printsFor) && <PrintsDialog session={list.find((x) => x.token === printsFor)!} onClose={() => setPrintsFor(null)} />}
     </div>
   );
 }
