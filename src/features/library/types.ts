@@ -40,6 +40,8 @@ export interface LibrarySettings {
   disabledLayouts: string[];
   /** ลำดับแท็บหมวดสติ๊กเกอร์ที่ลูกค้าเห็น (หมวดที่ไม่อยู่ในรายการต่อท้ายตามลำดับที่นำเข้า) */
   categoryOrder: string[];
+  /** รูปตัวอย่างของแท็บหมวด (ชื่อหมวด → id สติ๊กเกอร์) · ไม่ตั้ง = ชิ้นแรกของหมวด */
+  categoryCovers: Record<string, string>;
   /** ฟอนต์ที่ปิดไว้ (id ใน booth/model/fonts.ts) */
   disabledFonts: string[];
   /** หน้าตาแอปลูกค้า */
@@ -54,7 +56,7 @@ export const THEMES: { id: BoothTheme; name: string; note: string }[] = [
   { id: "pastel", name: "พาสเทลชมพู", note: "ชมพูหวาน · ลายจุด (แบบเดิม)" },
 ];
 
-export const EMPTY_SETTINGS: LibrarySettings = { disabledLayouts: [], categoryOrder: [], disabledFonts: [], theme: "cat", disabledModes: [] };
+export const EMPTY_SETTINGS: LibrarySettings = { disabledLayouts: [], categoryOrder: [], categoryCovers: {}, disabledFonts: [], theme: "cat", disabledModes: [] };
 
 /** เรียงหมวดตามที่ตั้งไว้ · หมวดที่ยังไม่ได้เรียงต่อท้ายตามลำดับเดิม · หมวดในรายการที่ไม่มีของแล้วตัดทิ้ง */
 export function sortCategories(cats: string[], order: string[]): string[] {

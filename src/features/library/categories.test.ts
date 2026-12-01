@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTrayTabs } from "@/features/booth/ui/trayCatalog";
+import { buildTrayTabs, tabCover } from "@/features/booth/ui/trayCatalog";
 import { sortCategories, type LibraryAsset } from "./types";
 
 const asset = (id: string, category: string): LibraryAsset => ({
@@ -24,5 +24,20 @@ describe("buildTrayTabs", () => {
   });
   it("ร้านยังไม่มีสติ๊กเกอร์ แท็บสติ๊กเกอร์ในแอปใช้ชื่อเดิม", () => {
     expect(buildTrayTabs([]).map((t) => t.name)).toEqual(["แนะนำ", "กรอบรูป", "ข้อความ", "ชุดแมว", "สติ๊กเกอร์", "กระดาษลาย"]);
+  });
+});
+
+describe("รูปตัวอย่างแท็บ", () => {
+  it("หมวดร้าน: ที่ตั้งไว้ก่อน ไม่ตั้ง = ชิ้นแรก · หมวดของแอปมีรูปตายตัว", () => {
+    const lib = [asset("a", "แมว"), asset("b", "แมว"), asset("c", "ดาว")];
+    const tabs = buildTrayTabs(lib, [], { แมว: "b" });
+    expect(tabCover(tabs.find((t) => t.name === "แมว")!)?.key).toBe("lib:b");
+    expect(tabCover(tabs.find((t) => t.name === "ดาว")!)?.key).toBe("lib:c");
+    expect(tabCover(tabs.find((t) => t.id === "text")!)?.init).toMatchObject({ text: "Aa" });
+    expect(tabs.every((t) => tabCover(t))).toBe(true);
+  });
+  it("ตั้งรูปที่ไม่อยู่ในหมวดแล้ว = กลับไปใช้ชิ้นแรก", () => {
+    const tabs = buildTrayTabs([asset("a", "แมว")], [], { แมว: "gone" });
+    expect(tabCover(tabs.find((t) => t.name === "แมว")!)?.key).toBe("lib:a");
   });
 });

@@ -5,7 +5,7 @@ import type { PhotoMap } from "../canvas/draw";
 import { createBoard, createItem } from "../model/board";
 import type { Item } from "../model/types";
 import { ItemThumb } from "./ItemThumb";
-import { entryIndex, type TrayEntry, type TrayTab } from "./trayCatalog";
+import { entryIndex, type TrayEntry, type TrayTab, tabCover } from "./trayCatalog";
 import s from "./panel.module.css";
 
 const EMPTY_PHOTOS: PhotoMap = new Map();
@@ -72,6 +72,17 @@ export function Tray({
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const index = useMemo(() => entryIndex(tabs), [tabs]);
   const previews = useMemo(() => new Map([...index.values()].map((e) => [e.key, preview(e)])), [index]);
+  // รูปตัวอย่างบนแท็บหมวด
+  const coverItems = useMemo(
+    () =>
+      new Map(
+        tabs.flatMap((t) => {
+          const e = tabCover(t);
+          return e ? [[t.id, preview(e)] as const] : [];
+        }),
+      ),
+    [tabs],
+  );
   const recentEntries = recent.map((k) => index.get(k)).filter((e): e is TrayEntry => !!e);
 
   return (
@@ -106,14 +117,31 @@ export function Tray({
       </div>
 
       <div className={s.tabs} role="tablist" aria-label="หมวดของแต่ง">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={s.chip} onClick={() => {
-              setTab(t.id);
-              if (grid.current) grid.current.scrollTop = 0;
-            }}>
-            {t.name}
-          </button>
-        ))}
+        {tabs.map((t) => {
+          const c = coverItems.get(t.id);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={t.id === tab}
+              className={s.tabCard}
+              onClick={() => {
+                setTab(t.id);
+                if (grid.current) grid.current.scrollTop = 0;
+              }}
+            >
+              <span className={s.tabThumb}>
+                {t.id === "text" ? (
+                  <span className={s.tabAa}>Aa</span>
+                ) : (
+                  c && <ItemThumb item={c} photos={EMPTY_PHOTOS} size={full ? 32 : 26} revision={revision} />
+                )}
+              </span>
+              <span className={s.tabName}>{t.name}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className={s.trayGrid} role="tabpanel" ref={grid} onScroll={(e) => onScrollTop?.(e.currentTarget.scrollTop)}>

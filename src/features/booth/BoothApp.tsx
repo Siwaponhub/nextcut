@@ -133,7 +133,10 @@ export default function BoothApp() {
   const storageKey = session.storageKey;
   // คลังของตกแต่งของร้าน (Firestore) · ไม่ใช้ตอนพัฒนาแบบ session ปลอม ถ้าไม่มี Firebase
   const library = useLibrary();
-  const trayTabs = useMemo(() => buildTrayTabs(library.assets, library.settings.categoryOrder), [library.assets, library.settings.categoryOrder]);
+  const trayTabs = useMemo(
+    () => buildTrayTabs(library.assets, library.settings.categoryOrder, library.settings.categoryCovers),
+    [library.assets, library.settings.categoryOrder, library.settings.categoryCovers],
+  );
 
   // ---------- เปิดงานเดิม / บันทึกอัตโนมัติ ----------
   useEffect(() => {

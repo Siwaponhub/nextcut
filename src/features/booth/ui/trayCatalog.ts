@@ -38,7 +38,11 @@ export interface TrayTab {
   id: string;
   name: string;
   entries: TrayEntry[];
+  /** รูปตัวอย่างบนแท็บ (ไม่มี = ชิ้นแรกของแท็บ) */
+  cover?: TrayEntry;
 }
+
+const AA: TrayEntry = { key: "cover:text", name: "ข้อความ", init: { kind: "beads", text: "Aa" } };
 
 export const TRAY_TABS: TrayTab[] = [
   { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, sticker("cat-face"), sticker("cat-paw"), sticker("star"), sticker("heart"), TEXTS[0], TEXTS[2], sticker("flower"), TEXTS[3]] },
@@ -68,11 +72,30 @@ export const libStickerEntry = (a: LibraryAsset): TrayEntry => ({
 /**
  * แท็บในถาด: แนะนำ · กรอบรูป · ข้อความ · หมวดของร้าน (ตามลำดับที่ตั้ง) · พื้นฐาน · กระดาษลาย
  */
-export function buildTrayTabs(lib: LibraryAsset[], categoryOrder: string[] = []): TrayTab[] {
+/** รูปตัวอย่างแท็บที่มากับแอป (ตายตัว) */
+const BUILTIN_COVER: Record<string, () => TrayEntry | undefined> = {
+  rec: () => sticker("star"),
+  frame: () => FRAMES[0],
+  text: () => AA,
+  cat: () => sticker("cat-face"),
+  sticker: () => sticker("heart"),
+  paper: () => PAPERS[0],
+};
+
+/** รูปตัวอย่างของแท็บ: ที่ตั้งไว้ → ของที่มากับแอป → ชิ้นแรก */
+export function tabCover(t: TrayTab): TrayEntry | undefined {
+  return t.cover ?? BUILTIN_COVER[t.id]?.() ?? t.entries[0];
+}
+
+export function buildTrayTabs(lib: LibraryAsset[], categoryOrder: string[] = [], covers: Record<string, string> = {}): TrayTab[] {
   const stickers = lib.filter((a) => a.type === "sticker");
   const papers = lib.filter((a) => a.type === "background" && a.asPaper && a.mode !== "cover");
   const cats = sortCategories([...new Set(stickers.map((a) => a.category))], categoryOrder);
-  const shopTabs: TrayTab[] = cats.map((c) => ({ id: `cat:${c}`, name: c, entries: stickers.filter((a) => a.category === c).map(libStickerEntry) }));
+  const shopTabs: TrayTab[] = cats.map((c) => {
+    const items = stickers.filter((a) => a.category === c);
+    const cover = items.find((a) => a.id === covers[c]);
+    return { id: `cat:${c}`, name: c, entries: items.map(libStickerEntry), cover: cover ? libStickerEntry(cover) : undefined };
+  });
   const rec = [...stickers.filter((a) => a.recommended).map(libStickerEntry), ...TRAY_TABS[0].entries];
   const paperTab = TRAY_TABS.find((t) => t.id === "paper")!;
   const shopPapers = papers.map((a) => ({ key: `paper:lib:${a.id}`, name: a.name, init: { kind: "paper" as const, bgId: `lib:${a.id}`, edge: a.edge ?? "torn" } }));

@@ -39,6 +39,12 @@ export function subscribeLibrary(onlyActive: boolean, onData: (list: LibraryAsse
   );
 }
 
+/** อ่านแผนที่รูปตัวอย่างหมวด (เก็บเฉพาะค่าที่เป็นข้อความ) */
+function covers(v: unknown): Record<string, string> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"));
+}
+
 export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): () => void {
   return onSnapshot(
     doc(firestore(), "publicConfig", "library"),
@@ -48,6 +54,7 @@ export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): 
       onData({
         disabledLayouts: strings(d.disabledLayouts),
         categoryOrder: strings(d.categoryOrder),
+        categoryCovers: covers(d.categoryCovers),
         disabledFonts: strings(d.disabledFonts),
         theme: d.theme === "pastel" ? "pastel" : "cat",
         disabledModes: strings(d.disabledModes),
@@ -75,6 +82,12 @@ export async function setDisabledFonts(ids: string[]): Promise<void> {
 
 export async function setCategoryOrder(order: string[]): Promise<void> {
   await setDoc(doc(firestore(), "publicConfig", "library"), { categoryOrder: order.slice(0, 60) }, { merge: true });
+}
+
+/** ตั้งรูปตัวอย่างของหมวด (แทนที่ทั้งแผนที่ · ตัดหมวดที่ไม่มีแล้วทิ้งตอนบันทึก) */
+export async function setCategoryCovers(covers: Record<string, string>): Promise<void> {
+  const entries = Object.entries(covers).slice(0, 60);
+  await setDoc(doc(firestore(), "publicConfig", "library"), { categoryCovers: Object.fromEntries(entries) }, { mergeFields: ["categoryCovers"] });
 }
 
 export type NewAsset = Omit<LibraryAsset, "id" | "createdAt">;

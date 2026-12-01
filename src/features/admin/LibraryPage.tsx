@@ -7,6 +7,7 @@ import {
   deleteAsset,
   deleteAssets,
   describeError,
+  setCategoryCovers,
   setCategoryOrder,
   setDisabledFonts,
   setDisabledLayouts,
@@ -77,6 +78,14 @@ export function LibraryPage() {
       );
       // เปลี่ยนชื่อเป็นหมวดใหม่ = อยู่ที่เดิมในลำดับ · ย้ายไปหมวดที่มีอยู่ = เอาหมวดเดิมออก
       if (tab === "sticker") await setCategoryOrder(realCats.flatMap((c) => (c === from ? (existed ? [] : [target]) : [c])));
+      // รูปตัวอย่าง: เปลี่ยนชื่อหมวด = ย้ายตาม · ย้ายไปหมวดที่มีอยู่ = ใช้ของหมวดปลายทาง
+      const cv = settings.categoryCovers;
+      if (tab === "sticker" && cv[from]) {
+        const next = { ...cv };
+        if (!existed) next[target] = cv[from];
+        delete next[from];
+        await setCategoryCovers(next);
+      }
       if (cat === from) setCat(target);
     });
 
@@ -342,6 +351,11 @@ export function LibraryPage() {
           cats={realCats}
           counts={new Map(realCats.map((c) => [c, list.filter((a) => a.category === c).length]))}
           ordered={tab === "sticker"}
+          items={tab === "sticker" ? new Map(realCats.map((c) => [c, list.filter((a) => a.category === c)])) : undefined}
+          covers={settings.categoryCovers}
+          onCover={(c, id) =>
+            act(() => setCategoryCovers(Object.fromEntries(Object.entries({ ...settings.categoryCovers, [c]: id }).filter(([k]) => realCats.includes(k)))))
+          }
           onClose={() => setManaging(false)}
           onReorder={(order) => act(() => setCategoryOrder(order))}
           onMove={moveCategory}
@@ -380,6 +394,9 @@ function CategoryDialog({
   cats,
   counts,
   ordered,
+  items,
+  covers,
+  onCover,
   onClose,
   onReorder,
   onMove,
@@ -387,11 +404,20 @@ function CategoryDialog({
   cats: string[];
   counts: Map<string, number>;
   ordered: boolean;
+  /** สติ๊กเกอร์ในแต่ละหมวด (สำหรับเลือกรูปตัวอย่าง) · undefined = แท็บนี้ไม่มีรูปตัวอย่าง (พื้นหลัง) */
+  items?: Map<string, LibraryAsset[]>;
+  covers: Record<string, string>;
+  onCover: (cat: string, id: string) => void;
   onClose: () => void;
   onReorder: (order: string[]) => void;
   onMove: (from: string, to: string) => void;
 }) {
   const [edit, setEdit] = useState<{ cat: string; mode: "rename" | "delete"; value: string } | null>(null);
+  const [coverFor, setCoverFor] = useState<string | null>(null);
+  const coverOf = (c: string) => {
+    const xs = items?.get(c) ?? [];
+    return xs.find((a) => a.id === covers[c]) ?? xs[0];
+  };
   const swap = (i: number, j: number) => {
     const o = [...cats];
     [o[i], o[j]] = [o[j], o[i]];
@@ -404,7 +430,7 @@ function CategoryDialog({
         <h2 id="cat-title" className={s.h2}>
           จัดการหมวด
         </h2>
-        {ordered && <p className={s.muted}>ลำดับนี้ = ลำดับแท็บในถาดของลูกค้า</p>}
+        {ordered && <p className={s.muted}>ลำดับนี้ = ลำดับแท็บในถาดของลูกค้า · แตะรูปเพื่อเปลี่ยนรูปตัวอย่างของหมวด</p>}
         <ul className={s.catList}>
           {cats.map((c, i) => (
             <li key={c}>
@@ -441,6 +467,18 @@ function CategoryDialog({
                 </form>
               ) : (
                 <div className={s.catRow}>
+                  {items && (
+                    <button
+                      type="button"
+                      className={s.catCover}
+                      aria-expanded={coverFor === c}
+                      aria-label={`เปลี่ยนรูปตัวอย่างของ ${c}`}
+                      onClick={() => setCoverFor((x) => (x === c ? null : c))}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {coverOf(c) && <img src={coverOf(c)!.src} alt="" />}
+                    </button>
+                  )}
                   <b className={s.tileName}>{c}</b>
                   <span className={s.muted}>{counts.get(c) ?? 0}</span>
                   {ordered && (
@@ -459,6 +497,26 @@ function CategoryDialog({
                   <button type="button" className={`${s.chip} ${s.mini}`} onClick={() => setEdit({ cat: c, mode: "delete", value: "" })} disabled={cats.length < 2}>
                     ลบ
                   </button>
+                </div>
+              )}
+              {items && coverFor === c && edit?.cat !== c && (
+                <div className={s.coverPick} role="radiogroup" aria-label={`รูปตัวอย่างของ ${c}`}>
+                  {(items.get(c) ?? []).map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={coverOf(c)?.id === a.id}
+                      aria-label={a.name}
+                      onClick={() => {
+                        onCover(c, a.id);
+                        setCoverFor(null);
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={a.src} alt="" />
+                    </button>
+                  ))}
                 </div>
               )}
             </li>

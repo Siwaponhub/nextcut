@@ -526,3 +526,64 @@
   font-size: 12px;
   color: var(--b-accent);
 }
+
+/* แท็บหมวด: รูปตัวอย่าง + ชื่อ */
+.tabCard {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  max-width: 84px;
+  height: 52px;
+  padding: 2px 8px;
+  border-radius: 14px;
+  border: 2px solid var(--b-line);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.tabCard[aria-selected="true"] {
+  border: 3px solid var(--b-ink);
+  background: var(--b-pink);
+}
+.tabThumb {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  pointer-events: none;
+}
+.tabName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.tabCard[aria-selected="true"] .tabName {
+  font-weight: 600;
+}
+.trayFull .tabCard {
+  height: 62px;
+  min-width: 62px;
+}
+.trayFull .tabThumb {
+  width: 32px;
+  height: 32px;
+}
+.tabCard:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 2px;
+}
+.tabAa {
+  font: 600 18px/1 var(--font-booth-head), sans-serif;
+  color: var(--b-ink);
+}
+.trayFull .tabAa {
+  font-size: 22px;
+}
