@@ -22,6 +22,8 @@ import {
 } from "@/features/library/repo";
 import { EMPTY_SETTINGS, sortCategories, THEMES, type AssetType, type LibraryAsset, type LibrarySettings } from "@/features/library/types";
 import { ImportPanel } from "./ImportPanel";
+import { CutoutEditor } from "./CutoutEditor";
+import { hasWhiteBlob } from "@/features/library/imageOps";
 import s from "./admin.module.css";
 
 type Tab = AssetType | "layouts" | "fonts" | "theme";
@@ -51,7 +53,26 @@ export function LibraryPage() {
   const list = useMemo(() => (assets ?? []).filter((a) => a.type === tab), [assets, tab]);
   const realCats = useMemo(() => sortCategories([...new Set(list.map((a) => a.category))], settings.categoryOrder), [list, settings.categoryOrder]);
   const cats = ["ทั้งหมด", ...realCats];
-  const shown = cat === "ทั้งหมด" ? list : list.filter((a) => a.category === cat);
+  // ตัวกรอง "พื้นขาวค้าง": ตรวจรูปทีละชิ้นในเครื่องนี้ (ครั้งแรกที่กด) · null = ยังไม่ตรวจ
+  const [whiteOnly, setWhiteOnly] = useState(false);
+  const [whiteIds, setWhiteIds] = useState<Set<string> | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null);
+  const scanWhite = async () => {
+    const stickers = (assets ?? []).filter((a) => a.type === "sticker");
+    const found = new Set<string>();
+    for (let i = 0; i < stickers.length; i++) {
+      setScanning(`${i + 1}/${stickers.length}`);
+      try {
+        if (await whiteBlobIn(stickers[i].src)) found.add(stickers[i].id);
+      } catch {
+        /* เปิดรูปไม่ได้: ข้าม */
+      }
+    }
+    setScanning(null);
+    setWhiteIds(found);
+  };
+  const byCat = cat === "ทั้งหมด" ? list : list.filter((a) => a.category === cat);
+  const shown = whiteOnly && whiteIds ? byCat.filter((a) => whiteIds.has(a.id)) : byCat;
   const pickedIds = picked ? [...picked].filter((id) => list.some((a) => a.id === id)) : [];
   const togglePick = (id: string) =>
     setPicked((p) => {
@@ -308,6 +329,21 @@ export function LibraryPage() {
                 {c !== "ทั้งหมด" ? ` ${list.filter((a) => a.category === c).length}` : ""}
               </button>
             ))}
+            {tab === "sticker" && (
+              <button
+                type="button"
+                className={s.chip}
+                aria-pressed={whiteOnly}
+                disabled={!!scanning}
+                title="หาสติ๊กเกอร์ที่ยังมีพื้นขาวทึบก้อนใหญ่ค้างข้างใน (เดาจากรูป ตัวสติ๊กเกอร์ที่เป็นสีขาวจริงก็ขึ้นได้)"
+                onClick={() => {
+                  if (!whiteOnly && !whiteIds) void scanWhite();
+                  setWhiteOnly((v) => !v);
+                }}
+              >
+                ⚠️ พื้นขาวค้าง{scanning ? ` (ตรวจ ${scanning})` : whiteIds ? ` ${list.filter((a) => whiteIds.has(a.id)).length}` : ""}
+              </button>
+            )}
           </div>
 
           {assets === null ? (
@@ -561,6 +597,7 @@ function EditDialog({
   const [asBoard, setAsBoard] = useState(asset.asBoard !== false);
   const [asPaper, setAsPaper] = useState(!!asset.asPaper);
   const [edge, setEdge] = useState(asset.edge ?? "torn");
+  const [cutting, setCutting] = useState(false);
   const bg = asset.type === "background";
 
   return (
@@ -584,6 +621,11 @@ function EditDialog({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={asset.src} alt="" />
         </div>
+        {!bg && (
+          <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setCutting(true)}>
+            ✂️ แก้ตัดพื้น (ลบพื้นขาวที่ค้าง)
+          </button>
+        )}
         <label className={s.field}>
           ชื่อ
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
@@ -651,6 +693,22 @@ function EditDialog({
           ยกเลิก
         </button>
       </form>
+      {cutting && <CutoutEditor src={asset.src} onClose={() => setCutting(false)} onSave={(src) => onSave({ src })} />}
     </div>
   );
+}
+
+/** เปิดรูปสติ๊กเกอร์แล้วตรวจก้อนขาวทึบ (ย่อให้ด้านยาวไม่เกิน 256 px เพื่อความเร็ว) */
+async function whiteBlobIn(src: string): Promise<boolean> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const k = Math.min(1, 256 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * k));
+  c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height);
+  return hasWhiteBlob({ data: d.data, width: d.width, height: d.height });
 }

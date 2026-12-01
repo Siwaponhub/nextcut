@@ -930,3 +930,45 @@
     font-size: 17px;
   }
 }
+
+/* แก้ตัดพื้น */
+.assetTile {
+  position: relative;
+}
+.cutBtn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--a-ink);
+  background: var(--a-surface);
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--a-ink);
+}
+.cutoutStage {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  max-height: 55dvh;
+  padding: 8px;
+  border-radius: 14px;
+  border: 2px solid var(--a-line);
+  background-color: #fff;
+  background-image: linear-gradient(45deg, #ece4dc 25%, transparent 25%, transparent 75%, #ece4dc 75%),
+    linear-gradient(45deg, #ece4dc 25%, transparent 25%, transparent 75%, #ece4dc 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  overflow: auto;
+}
+.cutoutCanvas {
+  max-width: 100%;
+  max-height: calc(55dvh - 20px);
+  width: auto;
+  height: auto;
+  image-rendering: auto;
+  cursor: crosshair;
+  touch-action: manipulation;
+}

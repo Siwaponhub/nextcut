@@ -1,4 +1,4 @@
-import { alphaMask, dHash, findPieces, floodFillBackground, hasTransparency, looksTileable, matteRgba, type Box, type Rgba } from "./imageOps";
+import { alphaMask, dHash, findPieces, floodFillBackground, hasTransparency, looksTileable, matteRgba, type Box, type Rgba, removeHoles } from "./imageOps";
 
 /**
  * นำเข้าไฟล์จากเครื่องพนักงาน → ชิ้นสติ๊กเกอร์ / พื้นหลัง พร้อมเก็บ (data URL)
@@ -27,6 +27,8 @@ export interface Candidate {
   /** ข้อสังเกตอัตโนมัติ */
   flags: { small?: boolean; edge?: boolean; tooBig?: boolean };
   selected: boolean;
+  /** รูปชิ้นก่อนตัดพื้น (ใช้ "คืน" ในหน้าต่างแก้ตัดพื้น) · อยู่ในเครื่องเท่านั้น ไม่บันทึก */
+  orig?: string;
 }
 
 let seq = 0;
@@ -83,6 +85,9 @@ function encode(c: HTMLCanvasElement, transparent: boolean): string {
   return canvas.toDataURL("image/jpeg", 0.6);
 }
 
+/** canvas ที่แก้แล้ว → data URL ไม่เกินเพดานเอกสาร (หน้าต่างแก้ตัดพื้น) */
+export const encodeCanvas = (c: HTMLCanvasElement) => encode(c, true);
+
 /** ลายเซ็นภาพ (ย่อเป็น 9×8 เทา) */
 function hashOf(c: HTMLCanvasElement): string {
   const t = document.createElement("canvas");
@@ -123,10 +128,12 @@ function cutPiece(matted: Uint8ClampedArray, width: number, height: number, box:
  * ไฟล์สติ๊กเกอร์ (ภาพเดี่ยวหรือรูปชีต) → ชิ้นที่ตัดพื้นแล้ว
  * PNG โปร่งใส: แยกชิ้นจาก alpha · พื้นทึบ: ตัดพื้นแบบเติมสีจากขอบ (พื้นไล่สีได้ เลือกลบเงาได้) แล้วแยกชิ้น
  */
-export async function stickerCandidates(file: File, category: string, tolerance = 32, opts: { shadows?: boolean } = {}): Promise<Candidate[]> {
+export async function stickerCandidates(file: File, category: string, tolerance = 32, opts: { shadows?: boolean; holes?: boolean } = {}): Promise<Candidate[]> {
   const { rgba } = await loadRgba(file);
   const transparent = hasTransparency(rgba);
-  const mask = transparent ? alphaMask(rgba) : floodFillBackground(rgba, tolerance, { shadows: opts.shadows });
+  let mask = transparent ? alphaMask(rgba) : floodFillBackground(rgba, tolerance, { shadows: opts.shadows });
+  // รูตรงกลาง (โดนัท/รูกระดุม) ที่เทสีจากขอบไม่ถึง
+  if (!transparent && opts.holes !== false) mask = removeHoles(rgba, mask, { tolerance });
   // พื้นทึบ: เกลี่ยขอบ ถอดสีพื้นที่ผสมอยู่ออก · PNG โปร่งใส: คง alpha เดิม
   const matted = matteRgba(rgba, mask, !transparent);
   let boxes = findPieces(mask, rgba.width, rgba.height);
@@ -135,6 +142,7 @@ export async function stickerCandidates(file: File, category: string, tolerance 
   const base = nameFromFile(file.name);
   return boxes.map((b, i) => {
     const c = cutPiece(matted, rgba.width, rgba.height, b);
+    const raw = cutPiece(rgba.data, rgba.width, rgba.height, b);
     const coverage = b.area / (b.w * b.h);
     return {
       key: key(),
@@ -148,6 +156,7 @@ export async function stickerCandidates(file: File, category: string, tolerance 
       file: file.name,
       flags: { small: Math.max(b.w, b.h) < 64, edge: !transparent && coverage > 0.97 },
       selected: true,
+      orig: raw.toDataURL("image/png"),
     };
   });
 }

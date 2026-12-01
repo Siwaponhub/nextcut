@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categoryFromPath, nameFromFile } from "./importer";
-import { alphaMask, components, dHash, dilate, edgeColor, findPieces, fitBackground, floodFillBackground, hamming, hasTransparency, isDuplicate, isShadow, looksTileable, matteRgba, unmix, type Rgba } from "./imageOps";
+import { alphaMask, components, dHash, dilate, edgeColor, findPieces, fitBackground, floodFillBackground, hamming, hasTransparency, hasWhiteBlob, isDuplicate, isShadow, looksTileable, matteRgba, removeHoles, unmix, wandRegion, type Rgba } from "./imageOps";
 
 /** ภาพทดสอบ: พื้นขาว + สี่เหลี่ยมสีตามที่กำหนด */
 function canvas(w: number, h: number, bg: [number, number, number, number] = [255, 255, 255, 255]): Rgba {
@@ -200,5 +200,59 @@ describe("พื้นไล่สี / เงา / ขอบ", () => {
     const out = matteRgba(img, m, false);
     expect(out[55 * 4 + 3]).toBe(128);
     expect(out[3]).toBe(0);
+  });
+});
+
+describe("ตัดรูตรงกลาง", () => {
+  /** ภาพ size×size พื้นขาว · วงแหวนสีแดงหนา ring รอบรูขาวขนาด hole */
+  const donut = (size: number, outer: number, inner: number) => {
+    const data = new Uint8ClampedArray(size * size * 4);
+    const c = size / 2;
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const d = Math.hypot(x + 0.5 - c, y + 0.5 - c);
+        const i = (y * size + x) * 4;
+        const red = d <= outer && d > inner;
+        data[i] = red ? 220 : 255;
+        data[i + 1] = red ? 40 : 255;
+        data[i + 2] = red ? 60 : 255;
+        data[i + 3] = 255;
+      }
+    return { data, width: size, height: size };
+  };
+  it("โดนัท: รูขาวตรงกลางถูกตัด · ขอบนอกยังตัดเหมือนเดิม", () => {
+    const img = donut(80, 36, 12);
+    const m = floodFillBackground(img, 32);
+    const center = 40 * 80 + 40;
+    expect(m[center]).toBe(1); // เทจากขอบไม่ถึงรู
+    const m2 = removeHoles(img, m, { tolerance: 32 });
+    expect(m2[center]).toBe(0);
+    expect(m2[40 * 80 + 40 + 25]).toBe(1); // เนื้อโดนัทยังอยู่
+  });
+  it("ตัวสติ๊กเกอร์สีขาวมีเส้นขอบล้อม (รูใหญ่เกิน 35% ของชิ้น) ไม่ถูกตัด", () => {
+    const img = donut(80, 36, 33); // เส้นขอบบาง ข้างในขาวเกือบทั้งชิ้น
+    const m = floodFillBackground(img, 32);
+    const m2 = removeHoles(img, m, { tolerance: 32 });
+    expect(m2[40 * 80 + 40]).toBe(1);
+  });
+  it("จุดแสงเล็ก ๆ ไม่ถูกตัด", () => {
+    const img = donut(80, 36, 2);
+    const m = removeHoles(img, floodFillBackground(img, 32), { tolerance: 32 });
+    expect(m[40 * 80 + 40]).toBe(1);
+  });
+  it("ไม้กายสิทธิ์: ลามเฉพาะสีใกล้กันที่ติดกัน", () => {
+    const img = donut(80, 36, 12);
+    const r = wandRegion(img, 40, 40, 20, () => true);
+    expect(r[40 * 80 + 40]).toBe(1);
+    expect(r[40 * 80 + 40 + 25]).toBe(0); // เนื้อแดงไม่โดน
+    expect(r[0]).toBe(0); // พื้นนอกไม่ติดกับรู
+  });
+  it("ตรวจพื้นขาวค้าง: เจอรูขาวทึบในภาพโปร่งใส", () => {
+    const img = donut(80, 36, 12);
+    // ทำนอกวงโปร่งใส (เหมือนตัดขอบนอกแล้ว) แต่รูยังขาวทึบ
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) if (Math.hypot(x + 0.5 - 40, y + 0.5 - 40) > 36) img.data[(y * 80 + x) * 4 + 3] = 0;
+    expect(hasWhiteBlob(img)).toBe(true);
+    for (let p = 0; p < 6400; p++) if (img.data[p * 4] === 255) img.data[p * 4 + 3] = 0;
+    expect(hasWhiteBlob(img)).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ import { addAsset, describeError } from "@/features/library/repo";
 import { backgroundCandidate, categoryFromPath, stickerCandidates, type Candidate } from "@/features/library/importer";
 import { isDuplicate } from "@/features/library/imageOps";
 import type { AssetType, LibraryAsset } from "@/features/library/types";
+import { CutoutEditor } from "./CutoutEditor";
 import s from "./admin.module.css";
 
 /**
@@ -21,6 +22,9 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
   const [bulkCat, setBulkCat] = useState("");
   const [tolerance, setTolerance] = useState(32);
   const [shadows, setShadows] = useState(false);
+  const [holes, setHoles] = useState(true);
+  /** ชิ้นที่เปิดหน้าต่างแก้ตัดพื้นอยู่ */
+  const [cutting, setCutting] = useState<Candidate | null>(null);
   const defaultCat = type === "sticker" ? "นำเข้า" : "ทั่วไป";
   // หมวดของรอบนี้ (จำหมวดล่าสุดไว้ในเครื่อง) + ใช้ชื่อโฟลเดอร์แทนได้
   const catKey = `nextcut-import-cat-${type}`;
@@ -52,7 +56,7 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
       const base = category.trim().slice(0, 30) || defaultCat;
       const cat = useFolder ? categoryFromPath((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "", base) : base;
       try {
-        if (type === "sticker") out.push(...(await stickerCandidates(f, cat, tolerance, { shadows })));
+        if (type === "sticker") out.push(...(await stickerCandidates(f, cat, tolerance, { shadows, holes })));
         else out.push(await backgroundCandidate(f, cat));
       } catch (e) {
         console.warn("ประมวลผลไม่ได้", f.name, e);
@@ -157,6 +161,12 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
             ลบเงา
           </label>
         )}
+        {type === "sticker" && (
+          <label className={s.fieldInline} title="ตัดพื้นที่สีเดียวกับพื้นหลังที่ถูกล้อมอยู่ตรงกลาง เช่น รูโดนัท รูกระดุม">
+            <input type="checkbox" checked={holes} onChange={(e) => setHoles(e.target.checked)} />
+            ตัดรูตรงกลาง
+          </label>
+        )}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void process(Array.from(e.target.files ?? [])).then(() => (e.target.value = ""))} />
         <input
           ref={folderRef}
@@ -211,6 +221,11 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
                   <img src={c.src} alt="" />
                   <span className={s.check}>{c.selected ? "✓" : ""}</span>
                 </button>
+                {c.type === "sticker" && (
+                  <button type="button" className={s.cutBtn} onClick={() => setCutting(c)} aria-label={`แก้ตัดพื้น ${c.name}`} title="แก้ตัดพื้น">
+                    ✂️
+                  </button>
+                )}
                 <div className={s.flags}>
                   {dupKeys.has(c.key) && <span className={`${s.pill} ${s.toneWait}`}>ซ้ำ</span>}
                   {c.flags.small && <span className={`${s.pill} ${s.toneDanger}`}>เล็กเกินไป</span>}
@@ -233,6 +248,17 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
             </button>
           </div>
         </>
+      )}
+      {cutting && (
+        <CutoutEditor
+          src={cutting.src}
+          orig={cutting.orig}
+          onClose={() => setCutting(null)}
+          onSave={(src) => {
+            patch(cutting.key, { src });
+            setCutting(null);
+          }}
+        />
       )}
     </section>
   );

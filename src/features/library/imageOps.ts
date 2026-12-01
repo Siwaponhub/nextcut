@@ -414,3 +414,164 @@ export function matteRgba(img: Rgba, mask: Uint8Array, defringe: boolean): Uint8
   }
   return out;
 }
+
+export interface HoleOptions {
+  /** ความไวเดียวกับตัดพื้น (รูใช้เกณฑ์เข้มกว่า: × 0.6) */
+  tolerance?: number;
+  /** รูต้องใหญ่อย่างน้อยกี่ส่วนของชิ้น (กันจุดแสงเล็ก ๆ) */
+  minFrac?: number;
+  /** รูใหญ่สุดกี่ส่วนของชิ้น (กันตัวสติ๊กเกอร์สีขาวที่มีเส้นขอบล้อม เช่น ก้อนเมฆ) */
+  maxFrac?: number;
+  /** สีในรูต้องเรียบ: ส่วนเบี่ยงเบนความสว่างไม่เกินนี้ (กันไฮไลต์ไล่เฉด) */
+  maxStd?: number;
+}
+
+/**
+ * ตัดรูตรงกลาง (โดนัท/รูกระดุม) หลังตัดพื้นจากขอบ: ก้อนสีพื้นที่ถูกชิ้นล้อมไว้ จึงเทสีจากขอบไม่ถึง
+ * ตัดเฉพาะก้อนที่ (1) สีตรงกับสีพื้นแบบเข้ม (2) สีเรียบ (3) ใหญ่พอแต่ไม่ใหญ่เกิน 35% ของชิ้น
+ * คืนหน้ากากใหม่ (ไม่แก้ของเดิม)
+ */
+export function removeHoles(img: Rgba, mask: Uint8Array, opts: HoleOptions = {}): Uint8Array {
+  const { data, width: w, height: h } = img;
+  const tol = (opts.tolerance ?? 32) * 0.6;
+  const tol2 = tol * tol * 3;
+  const minFrac = opts.minFrac ?? 0.002;
+  const maxFrac = opts.maxFrac ?? 0.35;
+  const maxStd = opts.maxStd ?? 12;
+  const model = fitBackground(img);
+  const out = new Uint8Array(mask);
+  const n = w * h;
+
+  // ชิ้น (กลุ่มพิกเซลที่เก็บ ติดกัน 4 ทิศ) → พื้นที่ของแต่ละชิ้น
+  const piece = new Int32Array(n).fill(-1);
+  const pieceArea: number[] = [];
+  const stack: number[] = [];
+  for (let s = 0; s < n; s++) {
+    if (!mask[s] || piece[s] >= 0) continue;
+    const id = pieceArea.length;
+    let area = 0;
+    piece[s] = id;
+    stack.push(s);
+    while (stack.length) {
+      const p = stack.pop()!;
+      area++;
+      const x = p % w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+        if (q >= 0 && q < n && mask[q] && piece[q] < 0) {
+          piece[q] = id;
+          stack.push(q);
+        }
+      }
+    }
+    pieceArea.push(area);
+  }
+
+  const near = (p: number) => {
+    const i = p * 4;
+    const x = p % w;
+    const c = model(x, (p - x) / w);
+    const dr = data[i] - c[0];
+    const dg = data[i + 1] - c[1];
+    const db = data[i + 2] - c[2];
+    return dr * dr + dg * dg + db * db <= tol2;
+  };
+  const seen = new Uint8Array(n);
+  for (let s = 0; s < n; s++) {
+    if (!mask[s] || seen[s] || !near(s)) continue;
+    // ก้อนสีพื้นที่อยู่ในชิ้น
+    const region: number[] = [];
+    let sum = 0;
+    let sum2 = 0;
+    seen[s] = 1;
+    stack.push(s);
+    while (stack.length) {
+      const p = stack.pop()!;
+      region.push(p);
+      const i = p * 4;
+      const l = luma(data[i], data[i + 1], data[i + 2]);
+      sum += l;
+      sum2 += l * l;
+      const x = p % w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+        if (q >= 0 && q < n && mask[q] && !seen[q] && near(q)) {
+          seen[q] = 1;
+          stack.push(q);
+        }
+      }
+    }
+    const area = pieceArea[piece[s]] ?? 0;
+    const k = region.length;
+    const std = Math.sqrt(Math.max(0, sum2 / k - (sum / k) ** 2));
+    if (k >= Math.max(24, minFrac * area) && k <= maxFrac * area && std <= maxStd) for (const p of region) out[p] = 0;
+  }
+  return out;
+}
+
+/**
+ * ไม้กายสิทธิ์ (หน้าต่างแก้ตัดพื้น): พิกเซลที่ติดกับจุดแตะ (4 ทิศ) และสีใกล้สีจุดแตะ
+ * allow = พิกเซลที่ลามได้ (เช่น เฉพาะที่ยังเห็นอยู่ตอนลบ / เฉพาะที่โปร่งใสตอนคืน)
+ */
+export function wandRegion(img: Rgba, x: number, y: number, tolerance: number, allow: (p: number) => boolean): Uint8Array {
+  const { data, width: w, height: h } = img;
+  const n = w * h;
+  const region = new Uint8Array(n);
+  if (x < 0 || y < 0 || x >= w || y >= h) return region;
+  const s = y * w + x;
+  if (!allow(s)) return region;
+  const seed = [data[s * 4], data[s * 4 + 1], data[s * 4 + 2]];
+  const tol2 = tolerance * tolerance * 3;
+  const ok = (p: number) => {
+    const i = p * 4;
+    const dr = data[i] - seed[0];
+    const dg = data[i + 1] - seed[1];
+    const db = data[i + 2] - seed[2];
+    return dr * dr + dg * dg + db * db <= tol2;
+  };
+  const stack = [s];
+  region[s] = 1;
+  while (stack.length) {
+    const p = stack.pop()!;
+    const px = p % w;
+    for (const q of [px > 0 ? p - 1 : -1, px < w - 1 ? p + 1 : -1, p - w, p + w]) {
+      if (q >= 0 && q < n && !region[q] && allow(q) && ok(q)) {
+        region[q] = 1;
+        stack.push(q);
+      }
+    }
+  }
+  return region;
+}
+
+/**
+ * สติ๊กเกอร์ที่ (น่าจะ) มีพื้นขาวค้างข้างใน: ก้อนสีขาวทึบ เรียบ ใหญ่ ≥ 2% ของชิ้น
+ * ใช้ติดป้ายเตือนในคลัง (เดา · ตัวสติ๊กเกอร์ที่เป็นสีขาวจริงก็ติดป้ายได้)
+ */
+export function hasWhiteBlob(img: Rgba, minFrac = 0.02): boolean {
+  const { data, width: w, height: h } = img;
+  const n = w * h;
+  let opaque = 0;
+  for (let p = 0; p < n; p++) if (data[p * 4 + 3] > 200) opaque++;
+  if (!opaque) return false;
+  const white = (p: number) => data[p * 4 + 3] > 200 && data[p * 4] > 238 && data[p * 4 + 1] > 238 && data[p * 4 + 2] > 238;
+  const seen = new Uint8Array(n);
+  const stack: number[] = [];
+  for (let s = 0; s < n; s++) {
+    if (seen[s] || !white(s)) continue;
+    let k = 0;
+    seen[s] = 1;
+    stack.push(s);
+    while (stack.length) {
+      const p = stack.pop()!;
+      k++;
+      const x = p % w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+        if (q >= 0 && q < n && !seen[q] && white(q)) {
+          seen[q] = 1;
+          stack.push(q);
+        }
+      }
+    }
+    if (k >= minFrac * opaque) return true;
+  }
+  return false;
+}
