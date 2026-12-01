@@ -10,16 +10,17 @@ import {
   setCategoryOrder,
   setDisabledFonts,
   setDisabledLayouts,
+  setTheme,
   subscribeLibrary,
   subscribeLibrarySettings,
   updateAsset,
   updateAssets,
 } from "@/features/library/repo";
-import { EMPTY_SETTINGS, sortCategories, type AssetType, type LibraryAsset, type LibrarySettings } from "@/features/library/types";
+import { EMPTY_SETTINGS, sortCategories, THEMES, type AssetType, type LibraryAsset, type LibrarySettings } from "@/features/library/types";
 import { ImportPanel } from "./ImportPanel";
 import s from "./admin.module.css";
 
-type Tab = AssetType | "layouts" | "fonts";
+type Tab = AssetType | "layouts" | "fonts" | "theme";
 
 /**
  * คลังของตกแต่งของร้าน: สติ๊กเกอร์ / พื้นหลัง (นำเข้า จัดหมวด เปิด-ปิด แนะนำ) และแบบจัดรูปที่เปิดให้ลูกค้า
@@ -90,6 +91,7 @@ export function LibraryPage() {
             ["background", "พื้นหลัง / กระดาษลาย"],
             ["layouts", "แบบจัดรูป"],
             ["fonts", "ฟอนต์"],
+            ["theme", "ธีม"],
           ] as [Tab, string][]
         ).map(([id, name]) => (
           <button
@@ -117,7 +119,22 @@ export function LibraryPage() {
         </p>
       )}
 
-      {tab === "fonts" ? (
+      {tab === "theme" ? (
+        <section className={s.card} style={{ width: "100%", maxWidth: "none" }}>
+          <p className={s.muted}>หน้าตาแอปแต่งรูปของลูกค้า (ไม่เปลี่ยนรูปที่ลูกค้าเซฟ)</p>
+          <ul className={s.layoutList}>
+            {THEMES.map((t) => (
+              <li key={t.id}>
+                <label className={s.fieldInline}>
+                  <input type="radio" name="booth-theme" checked={settings.theme === t.id} onChange={() => act(() => setTheme(t.id))} />
+                  <b>{t.name}</b>
+                  <span className={s.muted}>{t.note}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : tab === "fonts" ? (
         <section className={s.card} style={{ width: "100%", maxWidth: "none" }}>
           <p className={s.muted}>ติ๊กออกเพื่อซ่อนฟอนต์จากแผ่นพิมพ์ข้อความของลูกค้า · ข้อความที่ใช้ฟอนต์นั้นอยู่แล้วยังแสดงเหมือนเดิม</p>
           <ul className={s.layoutList}>

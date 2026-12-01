@@ -177,8 +177,8 @@
   gap: 10px;
   padding: 16px;
   border-radius: 22px;
-  border: 2px dashed #e3c3cd;
-  background: #fff8f5;
+  border: 2px dashed var(--b-line-2);
+  background: var(--b-tile);
   color: var(--b-ink);
   font: inherit;
   font-size: 15px;

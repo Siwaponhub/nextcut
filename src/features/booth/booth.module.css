@@ -1,16 +1,25 @@
 /*
- * โทเค็นและโครงหน้าของแอปลูกค้า (แนวพาสเทลขนมหวาน ดู PHOTOBOOTH_SPEC.md ข้อ 7 แนว 1)
+ * โทเค็นและโครงหน้าของแอปลูกค้า · ธีมตั้งต้น = แมวส้ม (PHOTOBOOTH_PLAN.md ข้อ 25)
+ * ธีมพาสเทลชมพูเดิม: <html data-booth-theme="pastel"> (ร้านเลือกในหลังร้าน)
+ * ชื่อโทเค็น --b-pink* คงไว้ = "สีหลักของธีม" (แมวส้ม = ส้ม)
  * แอปลูกค้าใช้โทนสว่างเสมอ ไม่ตามธีมมืดของ NextCut
  */
 .page {
-  --b-bg: #fff4f0;
-  --b-dot: #ffd9e2;
-  --b-ink: #4a2b37;
-  --b-ink-2: #6b4a57;
-  --b-pink: #ff8fab;
-  --b-pink-bg: #ffe3ea;
-  --b-line: #f2c4d0;
+  --b-bg: #fff6ec;
+  --b-dot: #ffd9b0;
+  --b-ink: #4a2e1f;
+  --b-ink-2: #6e4a35;
+  --b-pink: #ff9a3d;
+  --b-pink-bg: #ffe6cc;
+  --b-pink-soft: rgba(255, 154, 61, 0.35);
+  --b-accent: #f07a1a;
+  --b-nose: #ff9bb0;
+  --b-line: #f5c79a;
+  --b-line-2: #ecc9a6;
+  --b-tile: #fffaf3;
   --b-surface: #ffffff;
+  --b-pattern: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'><g fill='%23ffd9b0'><g transform='translate(14 15) rotate(-18)'><ellipse cx='0' cy='3' rx='5.2' ry='4.4'/><ellipse cx='-5.6' cy='-3.2' rx='2' ry='2.5'/><ellipse cx='-2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='5.6' cy='-3.2' rx='2' ry='2.5'/></g><g transform='translate(42 43) rotate(16)'><ellipse cx='0' cy='3' rx='5.2' ry='4.4'/><ellipse cx='-5.6' cy='-3.2' rx='2' ry='2.5'/><ellipse cx='-2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='5.6' cy='-3.2' rx='2' ry='2.5'/></g></g></svg>");
+  --b-pattern-size: 56px 56px;
 
   position: fixed;
   inset: 0;
@@ -23,8 +32,8 @@
   overflow: hidden;
   color: var(--b-ink);
   background-color: var(--b-bg);
-  background-image: radial-gradient(var(--b-dot) 3px, transparent 3.5px);
-  background-size: 30px 30px;
+  background-image: var(--b-pattern);
+  background-size: var(--b-pattern-size);
   font-family: var(--font-booth-body), var(--font-ui), sans-serif;
   color-scheme: light;
 }
@@ -459,4 +468,22 @@
     padding: 0 10px;
     font-size: 15px;
   }
+}
+
+/* ธีมพาสเทลชมพู (เดิม) */
+:global(html[data-booth-theme="pastel"]) .page {
+  --b-bg: #fff4f0;
+  --b-dot: #ffd9e2;
+  --b-ink: #4a2b37;
+  --b-ink-2: #6b4a57;
+  --b-pink: #ff8fab;
+  --b-pink-bg: #ffe3ea;
+  --b-pink-soft: rgba(255, 143, 171, 0.4);
+  --b-accent: #ff5c8a;
+  --b-nose: #ff8fab;
+  --b-line: #f2c4d0;
+  --b-line-2: #e3c3cd;
+  --b-tile: #fff8f5;
+  --b-pattern: radial-gradient(#ffd9e2 3px, transparent 3.5px);
+  --b-pattern-size: 30px 30px;
 }

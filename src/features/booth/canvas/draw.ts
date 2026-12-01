@@ -21,7 +21,7 @@ export interface DrawOptions {
   /** เส้นตัดและช่องว่าง (แสดงบนจอเท่านั้น ไม่พิมพ์) */
   guides: boolean;
   /** ชิ้นที่เลือก: เส้นประวาดชั้นบนสุดเสมอ (เห็นแม้ถูกชิ้นอื่นบัง) · cssPx = หน่วยบอร์ดต่อ 1 พิกเซล CSS */
-  selection?: { id: string; name: string; cssPx: number; warn?: boolean };
+  selection?: { id: string; name: string; cssPx: number; warn?: boolean; color?: string };
 }
 
 const INK = "#4A2B37";
@@ -431,7 +431,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
 /** เส้นประรอบชิ้นที่เลือก (ไม่มีป้ายชื่อบนบอร์ด · ชื่ออยู่ที่หัวแผงควบคุม) */
 function drawSelection(ctx: CanvasRenderingContext2D, it: Item, sel: NonNullable<DrawOptions["selection"]>) {
   const px = sel.cssPx;
-  const color = sel.warn ? "#C2382D" : "#FF5C8A";
+  const color = sel.warn ? "#C2382D" : sel.color ?? "#FF5C8A";
   ctx.save();
   ctx.translate(it.x, it.y);
   ctx.rotate((it.rot * Math.PI) / 180);

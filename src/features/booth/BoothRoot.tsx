@@ -1,6 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useEffect } from "react";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
+import { subscribeLibrarySettings } from "@/features/library/repo";
 import { SessionGate } from "@/features/access/SessionGate";
 import { isValidToken } from "@/features/access/model";
 import { Welcome } from "@/features/access/Welcome";
@@ -26,7 +29,28 @@ function NoSession() {
  * จุดเข้าแอปลูกค้า `/booth?s=<token>`: ส่วน A (SessionGate) ครอบส่วน B (BoothApp)
  * ตอนพัฒนา เปิด /booth เฉย ๆ จะได้ session ปลอมไว้สร้างหน้าแต่งรูป
  */
+/** ธีมของแอปลูกค้าตามที่ร้านเลือก (ตั้งที่ <html> ให้ทุกหน้ารวมหน้าต้อนรับ) · ?theme= ใช้ดูตอนพัฒนา */
+function useBoothTheme() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const forced = process.env.NODE_ENV === "development" ? new URLSearchParams(window.location.search).get("theme") : null;
+    if (forced) {
+      root.dataset.boothTheme = forced;
+      return;
+    }
+    if (!isFirebaseConfigured) return;
+    const unsub = subscribeLibrarySettings((st) => {
+      root.dataset.boothTheme = st.theme;
+    });
+    return () => {
+      unsub();
+      delete root.dataset.boothTheme;
+    };
+  }, []);
+}
+
 export default function BoothRoot() {
+  useBoothTheme();
   const token = new URLSearchParams(window.location.search).get("s");
   if (isValidToken(token)) {
     return (

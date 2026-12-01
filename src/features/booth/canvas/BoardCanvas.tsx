@@ -108,7 +108,9 @@ export function BoardCanvas({
       photos,
       fonts: readFonts(el),
       guides,
-      selection: selectedId ? { id: selectedId, name: selectedName, warn: selectedWarn, cssPx: 1 / unitPx } : undefined,
+      selection: selectedId
+        ? { id: selectedId, name: selectedName, warn: selectedWarn, cssPx: 1 / unitPx, color: getComputedStyle(el).getPropertyValue("--b-accent").trim() || undefined }
+        : undefined,
     };
     drawBoard(ctx, board, opts);
   }, [board, photos, guides, selectedId, selectedName, selectedWarn, unitPx, size.w, size.h, fontsReady, revision]);
