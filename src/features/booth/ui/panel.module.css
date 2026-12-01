@@ -719,7 +719,8 @@
 }
 
 /* สีกรอบ: จุดสีบนหัวแผง · แตะแล้วแถบสีลอยทับใต้หัวแผง */
-.panel {
+/* ถาดเต็มจอใช้ position: fixed ของตัวเอง ห้ามทับ */
+.panel:not(.trayFull) {
   position: relative;
 }
 .colorDot {
