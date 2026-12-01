@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categoryFromPath, nameFromFile } from "./importer";
-import { alphaMask, components, dHash, dilate, edgeColor, findPieces, fitBackground, floodFillBackground, hamming, hasTransparency, hasWhiteBlob, isDuplicate, isShadow, looksTileable, matteRgba, removeHoles, unmix, wandRegion, type Rgba } from "./imageOps";
+import { alphaMask, components, dHash, dilate, edgeColor, findPieces, fitBackground, floodFillBackground, autoTolerance, hamming, hasTransparency, segmentPieces, hasWhiteBlob, isDuplicate, isShadow, looksTileable, matteRgba, removeHoles, unmix, wandRegion, type Rgba } from "./imageOps";
 
 /** ภาพทดสอบ: พื้นขาว + สี่เหลี่ยมสีตามที่กำหนด */
 function canvas(w: number, h: number, bg: [number, number, number, number] = [255, 255, 255, 255]): Rgba {
@@ -254,5 +254,66 @@ describe("ตัดรูตรงกลาง", () => {
     expect(hasWhiteBlob(img)).toBe(true);
     for (let p = 0; p < 6400; p++) if (img.data[p * 4] === 255) img.data[p * 4 + 3] = 0;
     expect(hasWhiteBlob(img)).toBe(false);
+  });
+});
+
+describe("แยกชิ้นจากชีต (segmentPieces)", () => {
+  /** หน้ากากวงกลมหลายวง */
+  const circles = (w: number, h: number, list: [number, number, number][]) => {
+    const m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (list.some(([cx, cy, r]) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r)) m[y * w + x] = 1;
+    return m;
+  };
+  it("ลูกปัดสองเม็ดแตะกันตรงคอคอด → แยกเป็น 2 ชิ้น และป้ายแต่ละพิกเซลถูกฝั่ง", () => {
+    // สองเม็ดห่าง 10 px มีสะพานบาง 4 px เชื่อม (เหมือนลูกปัดที่ชิดกันในชีต)
+    const m = circles(200, 100, [[50, 50, 30], [120, 50, 30]]);
+    for (let y = 48; y < 52; y++) for (let x = 78; x < 93; x++) m[y * 200 + x] = 1;
+    const seg = segmentPieces(m, 200, 100);
+    expect(seg.boxes).toHaveLength(2);
+    expect(seg.labels[50 * 200 + 50]).not.toBe(seg.labels[50 * 200 + 120]);
+  });
+  it("ชิ้นที่วางห่างกันนิดเดียว (≤ 12 px) ไม่ถูกรวมเป็นลูกโซ่", () => {
+    const m = circles(300, 100, [[40, 50, 30], [110, 50, 30], [180, 50, 30], [250, 50, 30]]);
+    expect(segmentPieces(m, 300, 100).boxes).toHaveLength(4);
+  });
+  it("เศษเล็กใกล้ชิ้นหลักรวมเข้าชิ้นนั้น · เศษไกลทิ้ง", () => {
+    const m = circles(300, 200, [[80, 100, 50], [140, 100, 3], [280, 20, 3]]);
+    const seg = segmentPieces(m, 300, 200);
+    expect(seg.boxes).toHaveLength(1);
+    expect(seg.boxes[0].x + seg.boxes[0].w).toBeGreaterThanOrEqual(142);
+  });
+});
+
+describe("ความไวอัตโนมัติ", () => {
+  it("พื้นเรียบได้ค่าต่ำ (ไม่ลบสีขาวบนพื้นเทาอ่อน) · พื้นมีเกรนได้ค่าสูงขึ้น", () => {
+    const flat = canvas(60, 60, [229, 229, 229, 255]);
+    expect(autoTolerance(flat)).toBeLessThanOrEqual(10);
+    const noisy = canvas(60, 60, [229, 229, 229, 255]);
+    for (let i = 0; i < noisy.data.length; i += 4) {
+      const n = ((i * 7919) % 23) - 11;
+      noisy.data[i] += n;
+      noisy.data[i + 1] += n;
+      noisy.data[i + 2] += n;
+    }
+    expect(autoTolerance(noisy)).toBeGreaterThan(autoTolerance(flat));
+  });
+  it("ขนขาว (245) บนพื้นเทา (229) ไม่ถูกลบเมื่อใช้ความไวอัตโนมัติ", () => {
+    const img = canvas(80, 80, [229, 229, 229, 255]);
+    for (let y = 20; y < 60; y++) for (let x = 20; x < 60; x++) {
+      const i = (y * 80 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 245;
+    }
+    const m = floodFillBackground(img, autoTolerance(img));
+    expect(m[40 * 80 + 40]).toBe(1);
+    expect(floodFillBackground(img, 32)[40 * 80 + 40]).toBe(0); // ค่าเดิม 32 ลบทิ้ง
+  });
+});
+
+describe("หาภาพซ้ำ 256 บิต", () => {
+  it("ลายเซ็นคนละขนาดไม่ถือว่าซ้ำ · 256 บิตยอมต่างได้ไม่เกิน 20", () => {
+    const a = "0".repeat(64);
+    expect(isDuplicate(a, "0".repeat(16))).toBe(false);
+    expect(isDuplicate(a, "f" + "0".repeat(63))).toBe(true);
+    expect(isDuplicate(a, "ffffff" + "0".repeat(58))).toBe(false);
   });
 });

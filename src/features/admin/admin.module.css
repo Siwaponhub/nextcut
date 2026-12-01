@@ -970,5 +970,5 @@
   height: auto;
   image-rendering: auto;
   cursor: crosshair;
-  touch-action: manipulation;
+  touch-action: none; /* ลากยางลบไม่เลื่อนหน้า */
 }

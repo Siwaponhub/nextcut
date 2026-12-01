@@ -1,4 +1,4 @@
-import { alphaMask, dHash, findPieces, floodFillBackground, hasTransparency, looksTileable, matteRgba, type Box, type Rgba, removeHoles } from "./imageOps";
+import { alphaMask, autoTolerance, dHash, floodFillBackground, hasTransparency, looksTileable, matteRgba, removeHoles, segmentPieces, type Box, type Rgba } from "./imageOps";
 
 /**
  * นำเข้าไฟล์จากเครื่องพนักงาน → ชิ้นสติ๊กเกอร์ / พื้นหลัง พร้อมเก็บ (data URL)
@@ -90,21 +90,25 @@ export const encodeCanvas = (c: HTMLCanvasElement) => encode(c, true);
 
 /** ลายเซ็นภาพ (ย่อเป็น 9×8 เทา) */
 function hashOf(c: HTMLCanvasElement): string {
+  // 17×16 → 256 บิต: ละเอียดพอแยกของหน้าตาคล้ายกัน (ลูกปัดตัวอักษร A/B/C) ไม่ให้ติดป้ายซ้ำ
   const t = document.createElement("canvas");
-  t.width = 9;
-  t.height = 8;
+  t.width = 17;
+  t.height = 16;
   const ctx = t.getContext("2d", { willReadFrequently: true })!;
   ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, 9, 8);
-  ctx.drawImage(c, 0, 0, 9, 8);
-  const d = ctx.getImageData(0, 0, 9, 8).data;
+  ctx.fillRect(0, 0, 17, 16);
+  ctx.drawImage(c, 0, 0, 17, 16);
+  const d = ctx.getImageData(0, 0, 17, 16).data;
   const g: number[] = [];
-  for (let i = 0; i < 72; i++) g.push(d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114);
-  return dHash(g);
+  for (let i = 0; i < 17 * 16; i++) g.push(d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114);
+  return dHash(g, 16);
 }
 
-/** ตัดชิ้นตามกรอบจากภาพที่ใส่ alpha/เกลี่ยขอบแล้ว แล้วย่อ */
-function cutPiece(matted: Uint8ClampedArray, width: number, height: number, box: Box): HTMLCanvasElement {
+/**
+ * ตัดชิ้นตามกรอบจากภาพที่ใส่ alpha/เกลี่ยขอบแล้ว แล้วย่อ
+ * only = ป้ายชิ้น: ส่วนของตัวข้าง ๆ ที่อยู่ในกรอบเดียวกันโปร่งใส
+ */
+function cutPiece(matted: Uint8ClampedArray, width: number, height: number, box: Box, only?: { labels: Int32Array; id: number }): HTMLCanvasElement {
   const pad = 2;
   const x0 = Math.max(0, box.x - pad);
   const y0 = Math.max(0, box.y - pad);
@@ -120,6 +124,15 @@ function cutPiece(matted: Uint8ClampedArray, width: number, height: number, box:
     const from = ((y0 + y) * width + x0) * 4;
     img.data.set(matted.subarray(from, from + w * 4), y * w * 4);
   }
+  if (only) {
+    // พิกเซลของชิ้นอื่นในกรอบเดียวกัน = โปร่งใส (พื้นหลังคงไว้: ภาพที่ตัดแล้วโปร่งใสอยู่แล้ว · ภาพต้นฉบับใช้ "คืน" ได้)
+    const { labels, id } = only;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const l = labels[(y0 + y) * width + (x0 + x)];
+        if (l >= 0 && l !== id) img.data[(y * w + x) * 4 + 3] = 0;
+      }
+  }
   c.getContext("2d")!.putImageData(img, 0, 0);
   return shrink(c, STICKER_SIDE);
 }
@@ -128,21 +141,26 @@ function cutPiece(matted: Uint8ClampedArray, width: number, height: number, box:
  * ไฟล์สติ๊กเกอร์ (ภาพเดี่ยวหรือรูปชีต) → ชิ้นที่ตัดพื้นแล้ว
  * PNG โปร่งใส: แยกชิ้นจาก alpha · พื้นทึบ: ตัดพื้นแบบเติมสีจากขอบ (พื้นไล่สีได้ เลือกลบเงาได้) แล้วแยกชิ้น
  */
-export async function stickerCandidates(file: File, category: string, tolerance = 32, opts: { shadows?: boolean; holes?: boolean } = {}): Promise<Candidate[]> {
+export async function stickerCandidates(file: File, category: string, tolerance: number | null = null, opts: { shadows?: boolean; holes?: boolean } = {}): Promise<Candidate[]> {
   const { rgba } = await loadRgba(file);
   const transparent = hasTransparency(rgba);
-  let mask = transparent ? alphaMask(rgba) : floodFillBackground(rgba, tolerance, { shadows: opts.shadows });
-  // รูตรงกลาง (โดนัท/รูกระดุม) ที่เทสีจากขอบไม่ถึง
-  if (!transparent && opts.holes !== false) mask = removeHoles(rgba, mask, { tolerance });
+  // null = อัตโนมัติตามความเรียบของพื้น (พื้นเทาอ่อน + สติ๊กเกอร์ขอบขาว/ขนขาวไม่โดนลบ)
+  const tol = tolerance ?? autoTolerance(rgba);
+  let mask = transparent ? alphaMask(rgba) : floodFillBackground(rgba, tol, { shadows: opts.shadows });
+  // รูตรงกลาง (โดนัท/รูกระดุม): เกณฑ์เข้ม สีพื้นเรียบจริง ไม่ใหญ่เกิน 15% ของชิ้น (กันขนขาว/ลูกปัดขาว)
+  if (!transparent && opts.holes !== false) mask = removeHoles(rgba, mask, { tolerance: Math.min(tol, 8), maxFrac: 0.15, maxStd: 3 });
   // พื้นทึบ: เกลี่ยขอบ ถอดสีพื้นที่ผสมอยู่ออก · PNG โปร่งใส: คง alpha เดิม
   const matted = matteRgba(rgba, mask, !transparent);
-  let boxes = findPieces(mask, rgba.width, rgba.height);
+  const seg = segmentPieces(mask, rgba.width, rgba.height);
+  let boxes = seg.boxes;
   // ไม่เจอชิ้น (เช่นภาพเต็มกรอบ) ใช้ทั้งภาพ
-  if (!boxes.length) boxes = [{ x: 0, y: 0, w: rgba.width, h: rgba.height, area: rgba.width * rgba.height }];
+  const whole = !boxes.length;
+  if (whole) boxes = [{ x: 0, y: 0, w: rgba.width, h: rgba.height, area: rgba.width * rgba.height }];
   const base = nameFromFile(file.name);
   return boxes.map((b, i) => {
-    const c = cutPiece(matted, rgba.width, rgba.height, b);
-    const raw = cutPiece(rgba.data, rgba.width, rgba.height, b);
+    const only = whole ? undefined : { labels: seg.labels, id: i };
+    const c = cutPiece(matted, rgba.width, rgba.height, b, only);
+    const raw = cutPiece(rgba.data, rgba.width, rgba.height, b, only);
     const coverage = b.area / (b.w * b.h);
     return {
       key: key(),

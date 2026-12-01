@@ -21,6 +21,8 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
   const [rights, setRights] = useState(false);
   const [bulkCat, setBulkCat] = useState("");
   const [tolerance, setTolerance] = useState(32);
+  /** ความไวอัตโนมัติตามความเรียบของพื้น (ค่าเริ่มต้น) */
+  const [autoTol, setAutoTol] = useState(true);
   const [shadows, setShadows] = useState(false);
   const [holes, setHoles] = useState(true);
   /** ชิ้นที่เปิดหน้าต่างแก้ตัดพื้นอยู่ */
@@ -56,7 +58,7 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
       const base = category.trim().slice(0, 30) || defaultCat;
       const cat = useFolder ? categoryFromPath((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "", base) : base;
       try {
-        if (type === "sticker") out.push(...(await stickerCandidates(f, cat, tolerance, { shadows, holes })));
+        if (type === "sticker") out.push(...(await stickerCandidates(f, cat, autoTol ? null : tolerance, { shadows, holes })));
         else out.push(await backgroundCandidate(f, cat));
       } catch (e) {
         console.warn("ประมวลผลไม่ได้", f.name, e);
@@ -150,9 +152,15 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
           </button>
         </div>
         {type === "sticker" && (
+          <label className={s.fieldInline} title="อัตโนมัติ = ดูจากพื้นของแต่ละรูป (แนะนำ) · ปิดเพื่อเลื่อนตั้งเอง">
+            <input type="checkbox" checked={autoTol} onChange={(e) => setAutoTol(e.target.checked)} />
+            ความไวตัดพื้นอัตโนมัติ
+          </label>
+        )}
+        {type === "sticker" && !autoTol && (
           <label className={s.fieldInline}>
             ความไวตัดพื้น {tolerance}
-            <input type="range" min={8} max={80} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} style={{ width: 160 }} />
+            <input type="range" min={6} max={80} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} style={{ width: 160 }} />
           </label>
         )}
         {type === "sticker" && (

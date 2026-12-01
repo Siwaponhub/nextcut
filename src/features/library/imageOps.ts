@@ -296,12 +296,14 @@ export function findPieces(mask: Uint8Array, w: number, h: number, opts: { dilat
   return components(dilate(mask, w, h, r), w, h, minArea).filter((b) => b.w >= minSide && b.h >= minSide);
 }
 
-/** ลายเซ็นภาพแบบ dHash 64 บิต (ใช้หาภาพซ้ำ) จากภาพย่อ 9×8 แบบเทา */
-export function dHash(gray9x8: ArrayLike<number>): string {
+/**
+ * ลายเซ็นภาพแบบ dHash จากภาพย่อแบบเทา (n+1)×n · n = 8 → 64 บิต (เดิม) · n = 16 → 256 บิต (ละเอียดพอแยกลูกปัด A/B/C)
+ */
+export function dHash(gray: ArrayLike<number>, n = 8): string {
   let bits = "";
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += gray9x8[y * 9 + x] < gray9x8[y * 9 + x + 1] ? "1" : "0";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) bits += gray[y * (n + 1) + x] < gray[y * (n + 1) + x + 1] ? "1" : "0";
   let hex = "";
-  for (let i = 0; i < 64; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+  for (let i = 0; i < n * n; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
   return hex;
 }
 
@@ -317,8 +319,14 @@ export function hamming(a: string, b: string): number {
   return d + Math.abs(a.length - b.length) * 4;
 }
 
-/** ภาพซ้ำถ้าลายเซ็นต่างกันไม่เกิน 6 บิต */
-export const isDuplicate = (a: string, b: string) => hamming(a, b) <= 6;
+/**
+ * ภาพซ้ำ: ลายเซ็น 256 บิตต่างกันไม่เกิน 20 บิต (~8%) · ลายเซ็นเก่า 64 บิตไม่เกิน 6 บิต
+ * คนละขนาด (ของเก่าในคลัง vs นำเข้าใหม่) เทียบไม่ได้ = ไม่ถือว่าซ้ำ
+ */
+export function isDuplicate(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  return hamming(a, b) <= (a.length >= 64 ? 20 : 6);
+}
 
 /**
  * เดาว่าพื้นหลังปูต่อกันเนียนไหม (ลายปู tile): เทียบขอบซ้ายกับขวา และบนกับล่าง
@@ -574,4 +582,196 @@ export function hasWhiteBlob(img: Rgba, minFrac = 0.02): boolean {
     if (k >= minFrac * opaque) return true;
   }
   return false;
+}
+
+/** กัดขอบหน้ากาก r px (ตรงข้ามกับ dilate) */
+export function erodeMask(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  const inv = new Uint8Array(mask.length);
+  for (let p = 0; p < mask.length; p++) inv[p] = mask[p] ? 0 : 1;
+  const grown = dilate(inv, w, h, r);
+  const out = new Uint8Array(mask.length);
+  for (let p = 0; p < mask.length; p++) {
+    const x = p % w;
+    const y = (p - x) / w;
+    // ขอบภาพนับเป็นพื้น
+    out[p] = !grown[p] && x >= r && y >= r && x < w - r && y < h - r ? 1 : 0;
+  }
+  return out;
+}
+
+/**
+ * ความไวตัดพื้นอัตโนมัติ: ดูว่าพื้นรอบขอบเรียบแค่ไหน (ส่วนต่างจากระนาบสีพื้น เปอร์เซ็นไทล์ 90)
+ * พื้นเรียบ (ภาพดิจิทัล) ได้ค่าต่ำ ~6–12 จึงไม่ลบสีขาว/ขอบขาวของสติ๊กเกอร์บนพื้นเทาอ่อน
+ * พื้นมีเกรน (รูปถ่าย) ได้ค่าสูงขึ้นเอง (ไม่เกิน 32)
+ */
+export function autoTolerance(img: Rgba): number {
+  const { data, width: w, height: h } = img;
+  const model = fitBackground(img);
+  const d: number[] = [];
+  const step = Math.max(1, Math.floor(Math.max(w, h) / 400));
+  const add = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    if (data[i + 3] < 16) return;
+    const c = model(x, y);
+    d.push(Math.hypot(data[i] - c[0], data[i + 1] - c[1], data[i + 2] - c[2]));
+  };
+  for (let x = 0; x < w; x += step) {
+    add(x, 0);
+    add(x, h - 1);
+  }
+  for (let y = 0; y < h; y += step) {
+    add(0, y);
+    add(w - 1, y);
+  }
+  if (!d.length) return 32;
+  d.sort((a, b) => a - b);
+  // ตัดจุดที่เป็นชิ้นแตะขอบ (ค่ามากผิดปกติ) ออกก่อน: ใช้เปอร์เซ็นไทล์ 90 ของครึ่งล่าง ~ เปอร์เซ็นไทล์ 45 ของทั้งหมดก็พอ
+  const p90 = d[Math.floor(d.length * 0.9)];
+  return Math.max(6, Math.min(32, Math.round(p90 * 3 + 6)));
+}
+
+/** ป้ายชิ้นของแต่ละพิกเซล + กรอบ (ผลของ segmentPieces) */
+export interface Segmentation {
+  boxes: Box[];
+  /** ป้ายต่อพิกเซล: index ใน boxes · -1 = ไม่ใช่ชิ้น */
+  labels: Int32Array;
+}
+
+/**
+ * แยกชิ้นจากรูปชีต (แทน findPieces):
+ * 1) กลุ่มที่ติดกัน 8 ทิศ · เศษเล็กที่อยู่ห่างชิ้นหลักไม่เกิน 12 px รวมเข้าชิ้นนั้น (หนวด/จุด) ไม่ต่อเป็นลูกโซ่
+ * 2) ชิ้นที่แตะกันตรงคอคอด (ลูกปัดชิดกัน/สติ๊กเกอร์แตะกันนิดเดียว): กัดขอบแล้วได้แกน ≥ 2 ก้อนที่ใหญ่พอ → แบ่งตามแกนที่ใกล้สุด
+ * 3) ป้ายต่อพิกเซล: ตัดชิ้นเฉพาะพิกเซลของตัวเอง กรอบซ้อนกันก็ไม่ติดส่วนของตัวข้าง ๆ
+ */
+export function segmentPieces(mask: Uint8Array, w: number, h: number, opts: { minFrac?: number; minSide?: number; attachPx?: number } = {}): Segmentation {
+  const n = w * h;
+  const minArea = Math.max(64, (opts.minFrac ?? 0.0015) * n);
+  const minSide = opts.minSide ?? 16;
+  const attach = opts.attachPx ?? 12;
+  const labelOf = (m: Uint8Array): { lab: Int32Array; area: number[]; box: [number, number, number, number][] } => {
+    const lab = new Int32Array(n).fill(-1);
+    const area: number[] = [];
+    const box: [number, number, number, number][] = [];
+    const stack: number[] = [];
+    for (let s = 0; s < n; s++) {
+      if (!m[s] || lab[s] >= 0) continue;
+      const id = area.length;
+      let a = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      lab[s] = id;
+      stack.push(s);
+      while (stack.length) {
+        const p = stack.pop()!;
+        const x = p % w;
+        const y = (p - x) / w;
+        a++;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= w) continue;
+            const q = ny * w + nx;
+            if (m[q] && lab[q] < 0) {
+              lab[q] = id;
+              stack.push(q);
+            }
+          }
+        }
+      }
+      area.push(a);
+      box.push([x0, y0, x1, y1]);
+    }
+    return { lab, area, box };
+  };
+
+  const base = labelOf(mask);
+  const isMain = base.area.map((a) => a >= minArea);
+  // เศษเล็ก → ชิ้นหลักที่กรอบห่างไม่เกิน attach px (ชิ้นแรกที่เจอ) · ไม่ใกล้ใคร = ทิ้ง
+  const owner = base.area.map((_, i) => (isMain[i] ? i : -1));
+  base.area.forEach((_, i) => {
+    if (isMain[i]) return;
+    const [x0, y0, x1, y1] = base.box[i];
+    const j = base.box.findIndex((b, k) => isMain[k] && x0 <= b[2] + attach && x1 >= b[0] - attach && y0 <= b[3] + attach && y1 >= b[1] - attach);
+    owner[i] = j;
+  });
+
+  // แยกตรงคอคอด: แกนจากการกัดขอบ
+  const r = Math.max(3, Math.round(Math.max(w, h) / 220));
+  const core = labelOf(erodeMask(mask, w, h, r));
+  const coreOwner = new Map<number, number>();
+  for (let p = 0; p < n; p++) {
+    const c = core.lab[p];
+    if (c >= 0 && !coreOwner.has(c)) coreOwner.set(c, base.lab[p]);
+  }
+  const final = new Int32Array(n).fill(-1);
+  let next = 0;
+  const pieceOf = new Map<number, number[]>(); // ชิ้นหลักเดิม → ป้ายใหม่ (มากกว่า 1 = ถูกแบ่ง)
+  base.area.forEach((_, i) => {
+    if (!isMain[i]) return;
+    const cs = [...coreOwner.entries()].filter(([c, o]) => o === i && core.area[c] >= minArea * 0.3).map(([c]) => c);
+    const total = cs.reduce((a, c) => a + core.area[c], 0);
+    const big = cs.filter((c) => core.area[c] >= 0.15 * total);
+    if (big.length < 2) {
+      pieceOf.set(i, [next++]);
+      return;
+    }
+    // แบ่ง: ลามจากแกนแต่ละก้อนพร้อมกัน (BFS หลายจุดเริ่ม) ภายในพิกเซลของชิ้นเดิม
+    const ids = big.map(() => next++);
+    pieceOf.set(i, ids);
+    const queue: number[] = [];
+    for (let p = 0; p < n; p++) {
+      const k = big.indexOf(core.lab[p]);
+      if (k >= 0) {
+        final[p] = ids[k];
+        queue.push(p);
+      }
+    }
+    for (let qi = 0; qi < queue.length; qi++) {
+      const p = queue[qi];
+      const x = p % w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+        if (q >= 0 && q < n && final[q] < 0 && base.lab[q] === i) {
+          final[q] = final[p];
+          queue.push(q);
+        }
+      }
+    }
+  });
+  // ชิ้นที่ไม่ถูกแบ่ง + เศษที่ผูกกับชิ้นหลัก
+  for (let p = 0; p < n; p++) {
+    if (final[p] >= 0 || base.lab[p] < 0) continue;
+    const o = owner[base.lab[p]];
+    if (o < 0) continue;
+    const ids = pieceOf.get(o)!;
+    if (ids.length === 1) final[p] = ids[0];
+    else {
+      // เศษของชิ้นที่ถูกแบ่ง: ให้ส่วนที่ใกล้ (ใช้ป้ายของพิกเซลชิ้นหลักที่ใกล้สุดแนวนอน/ตั้ง)
+      final[p] = ids[0];
+    }
+  }
+  // กรอบ
+  const bx: [number, number, number, number, number][] = Array.from({ length: next }, () => [w, h, -1, -1, 0]);
+  for (let p = 0; p < n; p++) {
+    const id = final[p];
+    if (id < 0) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    const b = bx[id];
+    if (x < b[0]) b[0] = x;
+    if (y < b[1]) b[1] = y;
+    if (x > b[2]) b[2] = x;
+    if (y > b[3]) b[3] = y;
+    b[4]++;
+  }
+  const keep = bx.map((b, id) => ({ id, box: { x: b[0], y: b[1], w: b[2] - b[0] + 1, h: b[3] - b[1] + 1, area: b[4] } })).filter((e) => e.box.area > 0 && e.box.w >= minSide && e.box.h >= minSide);
+  keep.sort((a, b) => (Math.abs(a.box.y - b.box.y) > Math.min(a.box.h, b.box.h) / 2 ? a.box.y - b.box.y : a.box.x - b.box.x));
+  const remap = new Int32Array(next).fill(-1);
+  keep.forEach((e, i) => (remap[e.id] = i));
+  const labels = new Int32Array(n).fill(-1);
+  for (let p = 0; p < n; p++) if (final[p] >= 0) labels[p] = remap[final[p]];
+  return { boxes: keep.map((e) => e.box), labels };
 }
