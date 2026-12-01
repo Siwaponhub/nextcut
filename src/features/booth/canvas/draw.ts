@@ -1,5 +1,6 @@
 import { boardSize, frameCells, frameFit } from "../model/board";
 import { FRAME_SPECS, isFrameStyle, shapePath } from "../model/frames";
+import { graphemes, LABEL_TEXT, LINE_HEIGHT } from "../model/text";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
 import { getBackground, getSticker } from "./builtin";
@@ -14,8 +15,8 @@ export interface DrawOptions {
   /** พิกเซลต่อหน่วยออกแบบ (รวม devicePixelRatio แล้ว) */
   pxPerUnit: number;
   photos: PhotoMap;
-  /** ฟอนต์ที่โหลดแล้ว: หัวข้อ (Mitr) และเนื้อความ/ลายมือ (Mali) */
-  fonts: { head: string; body: string };
+  /** ฟอนต์ที่โหลดแล้ว: หัวข้อ (Mitr) และเนื้อความ/ลายมือ (Mali) · byId = ฟอนต์ที่ลูกค้าเลือก (id → ชื่อตระกูลใน CSS) */
+  fonts: { head: string; body: string; byId?: (id: string) => string | undefined };
   /** เส้นตัดและช่องว่าง (แสดงบนจอเท่านั้น ไม่พิมพ์) */
   guides: boolean;
   /** ชิ้นที่เลือก: เส้นประวาดชั้นบนสุดเสมอ (เห็นแม้ถูกชิ้นอื่นบัง) · cssPx = หน่วยบอร์ดต่อ 1 พิกเซล CSS */
@@ -258,26 +259,40 @@ function drawLabel(ctx: CanvasRenderingContext2D, it: Item & { kind: "label" }, 
   ctx.fillStyle = it.ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `600 ${h * 0.36}px ${o.fonts.body}`;
+  ctx.font = `600 ${h * LABEL_TEXT}px ${fontFamily(o, it.font)}`;
   ctx.fillText(it.text, 0, h * 0.02, w - h * 0.5);
 }
 
+/** ชื่อตระกูลฟอนต์สำหรับ canvas จาก id ฟอนต์ของชิ้น */
+export function fontFamily(o: Pick<DrawOptions, "fonts">, id: string | undefined): string {
+  if (!id) return o.fonts.body;
+  return o.fonts.byId?.(id) ?? (id === "Mitr" ? o.fonts.head : o.fonts.body);
+}
+
 function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o: DrawOptions) {
+  const size = it.size ?? it.h * 0.72;
+  const lines = it.text.split("\n");
+  const lh = size * LINE_HEIGHT;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `600 ${it.h * 0.72}px ${o.fonts.body}`;
+  ctx.font = `600 ${size}px ${fontFamily(o, it.font)}`;
   ctx.lineJoin = "round";
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = it.h * 0.12;
-  ctx.strokeText(it.text, 0, 0, it.w);
-  ctx.fillStyle = it.color;
-  ctx.fillText(it.text, 0, 0, it.w);
+  lines.forEach((line, i) => {
+    const y = (i - (lines.length - 1) / 2) * lh;
+    if (it.outline !== false) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = size * 0.17;
+      ctx.strokeText(line, 0, y, it.w);
+    }
+    ctx.fillStyle = it.color;
+    ctx.fillText(line, 0, y, it.w);
+  });
 }
 
 const BEAD_COLORS = ["#FFFFFF", "#FFD6E0", "#CFE9FF", "#FFF1B8", "#DDF4E9"];
 
 function drawBeads(ctx: CanvasRenderingContext2D, it: Item & { kind: "beads" }, o: DrawOptions) {
-  const chars = [...it.text].slice(0, 12);
+  const chars = graphemes(it.text).slice(0, 12);
   const d = Math.min(it.h, it.w / Math.max(1, chars.length));
   const r = d * 0.42;
   const start = -((chars.length - 1) * d) / 2;

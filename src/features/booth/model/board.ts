@@ -4,6 +4,37 @@ import type { Board, CutLine, FrameItem, Item, ItemKind, Orientation, PhotoFit, 
 
 export const DEFAULT_FIT: PhotoFit = { panX: 0, panY: 0, zoom: 1 };
 
+/** สีตัวอักษรของข้อความที่มากับแบบจัดรูป */
+export const LAYOUT_TEXT_INK = "#4A2B37";
+
+/**
+ * ข้อความที่มากับแบบจัดรูป → ชิ้นข้อความอิสระ (ย้าย/ย่อ/หมุน/แก้ได้ · PHOTOBOOTH_PLAN.md ข้อ 24)
+ * วางใต้ชิ้นอื่น ตรงตำแหน่งเดิมของแบบ หน้าตาเหมือนเดิม (สีเข้ม ไม่มีขอบ)
+ */
+export function textSlotsToItems(texts: Board["texts"]): Item[] {
+  return texts.map((t) => ({
+    id: uid("it_"),
+    kind: "text",
+    x: t.x + t.w / 2,
+    y: t.y + t.h / 2,
+    s: 1,
+    rot: 0,
+    w: t.w,
+    h: t.h,
+    text: t.text,
+    font: "Mali",
+    color: LAYOUT_TEXT_INK,
+    outline: false,
+    size: t.size,
+  }));
+}
+
+/** บอร์ดที่บันทึกไว้ก่อนข้อ 24: ย้ายข้อความของแบบมาเป็นชิ้นข้อความ */
+export function migrateBoard(board: Board): Board {
+  if (!board.texts?.length) return board.texts ? board : { ...board, texts: [] };
+  return { ...board, texts: [], items: [...textSlotsToItems(board.texts), ...board.items] };
+}
+
 /** ชิ้นที่เป็นกรอบรูป (มีช่องใส่รูป) */
 export const isFrame = (it: Item): it is FrameItem => it.kind === "polaroid" || it.kind === "strip" || it.kind === "frame";
 
@@ -57,15 +88,16 @@ export function createBoard(layoutId: string, background = "cream"): Board {
       photoId: null,
       fit: { panX: 0, panY: 0, zoom: 1 },
     })),
-    texts: l.texts.map((t, i) => ({ id: `text${i + 1}`, x: u(t.rect[0]), y: u(t.rect[1]), w: u(t.rect[2]), h: u(t.rect[3]), text: t.text, size: u(t.size) })),
+    texts: [],
     cuts: l.cuts.map(([x1, y1, x2, y2]) => ({ x1: u(x1), y1: u(y1), x2: u(x2), y2: u(y2) })),
     locked: l.group === "cut",
-    items: [],
+    items: textSlotsToItems(l.texts.map((t, i) => ({ id: `text${i + 1}`, x: u(t.rect[0]), y: u(t.rect[1]), w: u(t.rect[2]), h: u(t.rect[3]), text: t.text, size: u(t.size) }))),
   };
   if (l.free) {
     // คอลลาจเริ่มด้วยกรอบรูปสองชิ้นให้ใส่รูปได้ทันที
     const { w, h } = boardSize(l.orientation);
     board.items = [
+      ...board.items,
       { ...newFrame("strip"), x: w * 0.26, y: h * 0.4, rot: -4 },
       { ...newFrame("polaroid"), x: w * 0.68, y: h * 0.3, rot: 5 },
     ];
@@ -104,9 +136,9 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
     case "frame":
       return { ...newFrame(kind, (rest as { style?: FrameStyle }).style), ...pos, ...rest } as Item;
     case "label":
-      return { ...common, kind, text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45", ...rest } as Item;
+      return { ...common, kind, text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45", font: "Mitr", ...rest } as Item;
     case "text":
-      return { ...common, kind, text: "our day ♡", font: "Mali", color: "#ffffff", ...rest } as Item;
+      return { ...common, kind, text: "our day ♡", font: "Mali", color: "#ffffff", outline: true, size: 23, ...rest } as Item;
     case "beads":
       return { ...common, kind, text: "BFF♡", ...rest } as Item;
     case "paper":

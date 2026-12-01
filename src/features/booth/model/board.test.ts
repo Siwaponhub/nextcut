@@ -10,6 +10,8 @@ import {
   crossesCut,
   duplicateItem,
   DEFAULT_FIT,
+  LAYOUT_TEXT_INK,
+  migrateBoard,
   fillFrame,
   frameFit,
   setFrameFit,
@@ -259,5 +261,25 @@ describe("รูปในกรอบ: เลื่อน/ซูมทีละ�
     expect(frame(x, id).photos.slice(0, 3)).toEqual(["a", "b", "c"]);
     expect(frameFit(frame(x, id), 0).zoom).toBe(2);
     expect(frameFit(frame(x, id), 1)).toEqual(DEFAULT_FIT);
+  });
+});
+
+describe("ข้อความของแบบ = ชิ้นข้อความอิสระ", () => {
+  it("แบบที่มีข้อความ: สร้างเป็นชิ้น text ตรงตำแหน่งเดิม ใต้ชิ้นอื่น และไม่เหลือ texts", () => {
+    const b = createBoard("strips-2x4");
+    expect(b.texts).toEqual([]);
+    const texts = b.items.filter((it) => it.kind === "text");
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) expect(t).toMatchObject({ outline: false, color: LAYOUT_TEXT_INK, s: 1, rot: 0 });
+  });
+
+  it("บอร์ดเก่าที่มี texts แปลงเป็นชิ้นข้อความไว้ใต้สุด", () => {
+    const b = createBoard("collage");
+    const old = { ...b, texts: [{ id: "text1", x: 10, y: 20, w: 100, h: 30, text: "มิ้นท์", size: 15 }] };
+    const m = migrateBoard(old);
+    expect(m.texts).toEqual([]);
+    expect(m.items[0]).toMatchObject({ kind: "text", text: "มิ้นท์", x: 60, y: 35, w: 100, h: 30, size: 15 });
+    expect(m.items.length).toBe(b.items.length + 1);
+    expect(migrateBoard(m)).toBe(m);
   });
 });

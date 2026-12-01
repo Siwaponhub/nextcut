@@ -22,6 +22,7 @@ import {
   hitTest,
   isFrame,
   itemNames,
+  migrateBoard,
   photoCapacity,
   referencedPhotoIds,
   removeItem,
@@ -126,7 +127,7 @@ export default function BoothApp() {
         }
         if (!alive) return;
         setPhotos((m) => new Map([...m, ...bitmaps]));
-        setHist(createHistory(saved.board));
+        setHist(createHistory(migrateBoard(saved.board)));
         setLayoutId(saved.layoutId);
         setStep(saved.step ?? "edit");
         void prunePhotos(storageKey, saved.board).catch(() => undefined);

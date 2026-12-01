@@ -57,13 +57,21 @@ export interface LabelItem extends ItemBase {
   text: string;
   fill: string;
   ink: string;
+  /** id ฟอนต์ (ไม่มี = ฟอนต์เนื้อความเดิม · บอร์ดเก่า) */
+  font?: string;
 }
 
 export interface TextItem extends ItemBase {
   kind: "text";
+  /** ขึ้นบรรทัดด้วย \n (≤ 3 บรรทัด) */
   text: string;
+  /** id ฟอนต์ */
   font: string;
   color: string;
+  /** ขอบตัวอักษรสีเข้ม (ไม่มี = มีขอบ · บอร์ดเก่า) */
+  outline?: boolean;
+  /** ขนาดตัวอักษร (หน่วยออกแบบ) · ไม่มี = 0.72 × ความสูง (บอร์ดเก่า) */
+  size?: number;
 }
 
 export interface BeadsItem extends ItemBase {
