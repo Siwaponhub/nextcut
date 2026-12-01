@@ -22,6 +22,24 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
   const [tolerance, setTolerance] = useState(32);
   const [shadows, setShadows] = useState(false);
   const defaultCat = type === "sticker" ? "นำเข้า" : "ทั่วไป";
+  // หมวดของรอบนี้ (จำหมวดล่าสุดไว้ในเครื่อง) + ใช้ชื่อโฟลเดอร์แทนได้
+  const catKey = `nextcut-import-cat-${type}`;
+  const [category, setCategoryState] = useState(() => {
+    try {
+      return localStorage.getItem(catKey) || defaultCat;
+    } catch {
+      return defaultCat;
+    }
+  });
+  const setCategory = (v: string) => {
+    setCategoryState(v);
+    try {
+      localStorage.setItem(catKey, v.trim());
+    } catch {
+      /* ไม่มีที่เก็บ: ไม่จำก็ได้ */
+    }
+  };
+  const [useFolder, setUseFolder] = useState(true);
 
   const process = async (files: File[]) => {
     const imgs = files.filter((f) => f.type.startsWith("image/"));
@@ -31,7 +49,8 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
     for (let i = 0; i < imgs.length; i++) {
       const f = imgs[i];
       setBusy(`กำลังประมวลผล ${i + 1}/${imgs.length} · ${f.name}`);
-      const cat = categoryFromPath((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "", defaultCat);
+      const base = category.trim().slice(0, 30) || defaultCat;
+      const cat = useFolder ? categoryFromPath((f as File & { webkitRelativePath?: string }).webkitRelativePath ?? "", base) : base;
       try {
         if (type === "sticker") out.push(...(await stickerCandidates(f, cat, tolerance, { shadows })));
         else out.push(await backgroundCandidate(f, cat));
@@ -106,8 +125,18 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
       >
         <p className={s.muted}>
           ลากไฟล์มาวาง หรือเลือกไฟล์/โฟลเดอร์ทีละเยอะ ๆ · PNG JPG WebP ·{" "}
-          {type === "sticker" ? "รูปชีตที่มีหลายชิ้น ระบบแยกเป็นชิ้นและตัดพื้นให้" : "ระบบเดาให้ว่าปูลาย (ขอบต่อกันเนียน) หรือเต็มบอร์ด"} · ชื่อโฟลเดอร์ = หมวด
+          {type === "sticker" ? "รูปชีตที่มีหลายชิ้น ระบบแยกเป็นชิ้นและตัดพื้นให้" : "ระบบเดาให้ว่าปูลาย (ขอบต่อกันเนียน) หรือเต็มบอร์ด"}
         </p>
+        <div className={s.btnRow}>
+          <label className={s.fieldInline}>
+            หมวด
+            <input list="cats" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={30} placeholder={defaultCat} style={{ width: 150 }} />
+          </label>
+          <label className={s.fieldInline} title="เลือกทั้งโฟลเดอร์: ไฟล์ในโฟลเดอร์ย่อยเข้าหมวดตามชื่อโฟลเดอร์นั้น">
+            <input type="checkbox" checked={useFolder} onChange={(e) => setUseFolder(e.target.checked)} />
+            ใช้ชื่อโฟลเดอร์เป็นหมวด
+          </label>
+        </div>
         <div className={s.btnRow}>
           <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => fileRef.current?.click()} disabled={!!busy}>
             เลือกไฟล์
@@ -140,6 +169,11 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
         />
       </div>
 
+      <datalist id="cats">
+              {cats.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
       {busy && <p className={s.muted} role="status">{busy}</p>}
       {error && <p className={s.error} role="alert">{error}</p>}
 
@@ -159,11 +193,6 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
               ย้ายที่เลือกไปหมวด
               <input list="cats" value={bulkCat} onChange={(e) => setBulkCat(e.target.value)} placeholder="ชื่อหมวด" style={{ width: 130 }} />
             </label>
-            <datalist id="cats">
-              {cats.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
             <button
               type="button"
               className={`${s.btn} ${s.sm}`}
