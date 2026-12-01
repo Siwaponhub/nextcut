@@ -404,17 +404,11 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
   }
   board.slots.forEach((s) => drawSlot(ctx, s, o));
   board.texts.forEach((t) => drawTextSlot(ctx, t, o));
-  // แบบตัดแบ่ง: แต่ละชิ้นแสดงเฉพาะในใบของตัวเอง · ชิ้นที่เลือกอยู่เห็นส่วนที่เลยขอบแบบจาง ๆ
+  // แบบตัดแบ่ง: แต่ละชิ้นแสดงเฉพาะในใบของตัวเอง · ถึงเส้นตัดแล้วหายไปเลย (รวมตอนลาก/เลือกอยู่)
   const pieces = board.cuts.length ? boardPieces(board) : [];
   board.items.forEach((it) => {
     const q = clipPiece(pieces, it);
     if (!q) return drawItem(ctx, it, o);
-    if (o.selection?.id === it.id) {
-      ctx.save();
-      ctx.globalAlpha = 0.25;
-      drawItem(ctx, it, o);
-      ctx.restore();
-    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(q.x, q.y, q.w, q.h);
