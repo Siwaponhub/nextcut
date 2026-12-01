@@ -477,6 +477,56 @@
 .assetTile[data-off] {
   opacity: 0.5;
 }
+.assetTile[data-picked] {
+  outline: 3px solid #ff5c8a;
+  outline-offset: -3px;
+  opacity: 1;
+}
+.pickMark {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 2px solid #c2185b;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  color: #c2185b;
+}
+.catList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 55dvh;
+  overflow-y: auto;
+}
+.catRow,
+.catEdit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.catRow .tileName {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+.catEdit > span {
+  flex: 1 0 100%;
+}
+.catEdit input,
+.catEdit select {
+  flex: 1 1 140px;
+  min-width: 0;
+}
 .assetImg {
   position: relative;
   height: 110px;

@@ -40,6 +40,8 @@ export default function AdminApp() {
       </div>
     );
   }
+  // ตอนพัฒนา: ดูหน้าคลังโดยไม่ต้องลงทะเบียนเครื่อง (/admin?preview=library) · อ่านได้ แต่แก้ไม่ได้ตามกฎ Firestore
+  if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("preview") === "library") return <LibraryPage />;
 
   if (!isFirebaseConfigured) {
     return (

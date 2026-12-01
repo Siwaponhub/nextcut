@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from "firebase/firestore";
 import { describeError, ensureDeviceUser, firestore } from "@/lib/firebase/client";
 import { EMPTY_SETTINGS, type LibraryAsset, type LibrarySettings } from "./types";
 
@@ -77,5 +77,19 @@ export async function updateAsset(id: string, patch: Partial<NewAsset>): Promise
 }
 
 export const deleteAsset = (id: string) => deleteDoc(doc(firestore(), "library", id));
+
+/** แก้/ลบทีละหลายชิ้น (แบ่งชุดละ 400 ไม่ให้เกินเพดาน batch ของ Firestore) */
+async function inBatches(ids: string[], apply: (b: ReturnType<typeof writeBatch>, id: string) => void): Promise<void> {
+  for (let i = 0; i < ids.length; i += 400) {
+    const b = writeBatch(firestore());
+    ids.slice(i, i + 400).forEach((id) => apply(b, id));
+    await b.commit();
+  }
+}
+
+export const updateAssets = (ids: string[], patch: Partial<NewAsset>) =>
+  inBatches(ids, (b, id) => b.update(doc(firestore(), "library", id), patch as Record<string, unknown>));
+
+export const deleteAssets = (ids: string[]) => inBatches(ids, (b, id) => b.delete(doc(firestore(), "library", id)));
 
 export { describeError };
