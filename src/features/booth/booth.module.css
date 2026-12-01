@@ -867,3 +867,13 @@
 .finishSum b {
   white-space: nowrap;
 }
+
+/* ยังไม่มีรูป: ปุ่ม "ใส่รูป" เด่น (แทนปุ่มของแต่ง) */
+.dock:has(button[data-hot]) button:first-child {
+  background: transparent;
+  font-weight: inherit;
+}
+.dock button[data-hot] {
+  background: var(--b-pink);
+  font-weight: 600;
+}

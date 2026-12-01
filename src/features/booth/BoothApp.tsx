@@ -43,6 +43,7 @@ import { printBill } from "@/features/access/model";
 import { DesignPager } from "./ui/DesignPager";
 import { addLinked, boardPieces, canLink, duplicateLinked, groupOf, hitVisible, linkingOn, pieceAt, piecesOf, removeLinked, reorderLinked, setPieces, syncLinked, transformLinked } from "./model/linked";
 import { PieceMap } from "./ui/PieceMap";
+import { spotAt, spotKey, swapSpots, type Spot } from "./model/photoSpots";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
 import { CatMascot, PawLoader } from "./ui/CatMascot";
@@ -52,7 +53,6 @@ import { FrameTargets } from "./ui/FrameTargets";
 import { ItemPanel, type ItemAction } from "./ui/ItemPanel";
 import { LayersPanel, ThumbStrip } from "./ui/LayersPanel";
 import { LayoutPicker } from "./ui/LayoutPicker";
-import { PhotoStep } from "./ui/PhotoStep";
 import { Showcase } from "./ui/Showcase";
 import { SlotPanel } from "./ui/SlotPanel";
 import { Tray } from "./ui/Tray";
@@ -103,7 +103,6 @@ export default function BoothApp() {
   // Scrapbook frame: แนวและชุดเริ่มต้นที่เลือก
   const [scrap, setScrap] = useState<{ orientation: Orientation; preset: ScrapPreset }>({ orientation: "portrait", preset: "two" });
   const [layoutId, setLayoutId] = useState("strips-2x4");
-  const [picked, setPicked] = useState<string[]>([]);
   const [hist, setHist] = useState(() => createHistory<Board>(createBoard("strips-2x4")));
   const board = hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -123,6 +122,8 @@ export default function BoothApp() {
   const [trayItemId, setTrayItemId] = useState<string | null>(null);
   /** แบบตัดแบ่ง: ใบที่แตะล่าสุด (ชิ้นใหม่แบบใส่ใบเดียววางที่นี่) */
   const [lastPiece, setLastPiece] = useState(0);
+  /** โหมดสลับช่อง: ช่องต้นทาง (แตะช่องปลายทางบนบอร์ด) */
+  const [swapFrom, setSwapFrom] = useState<Spot | null>(null);
   const [trayTab, setTrayTab] = useState<string | null>(null);
   const trayScroll = useRef(0);
   /** หน้าต่างยืนยัน "จบ" (หน้าเสร็จ) */
@@ -165,7 +166,8 @@ export default function BoothApp() {
         setPhotos((m) => new Map([...m, ...bitmaps]));
         setHist(createHistory(migrateBoard(saved.board)));
         setLayoutId(saved.layoutId);
-        setStep(saved.step ?? "edit");
+        // ขั้นเลือกรูปเดิม (ยกเลิกแล้ว) → กลับไปเลือกแบบ
+        setStep(saved.step === "photos" ? "mode" : (saved.step ?? "edit"));
         setDesignId(saved.designId ?? null);
         const sent = savedDesigns.find((d) => d.id === saved.designId);
         if (sent) setSend(sent.sentAt ? "sent" : "failed");
@@ -296,8 +298,31 @@ export default function BoothApp() {
     // จำใบที่แตะล่าสุด: ชิ้นใหม่แบบใส่ใบเดียวไปวางที่ใบนี้
     const ps = boardPieces(board);
     if (ps.length > 1) setLastPiece(pieceAt(ps, p.x, p.y));
-    select(hitVisible(board, p)?.id ?? hitSlot(board, p)?.id ?? null);
+    const item = hitVisible(board, p);
+    // โหมดสลับช่อง: แตะช่องปลายทาง
+    if (swapFrom) {
+      const to = spotAt(board, p, item);
+      setSwapFrom(null);
+      if (to && spotKey(to) !== spotKey(swapFrom)) {
+        change((b) => swapSpots(b, swapFrom, to));
+        haptic("tick");
+        flash("สลับรูปแล้ว");
+      } else flash("ยกเลิกการสลับ");
+      return;
+    }
+    const slot = item ? null : hitSlot(board, p);
+    select(item?.id ?? slot?.id ?? null);
+    // แตะช่องว่าง = เลือกรูปใส่ช่องนั้นเลย
+    if (slot && !slot.photoId) void pickInto({ slotId: slot.id });
   };
+  const startSwap = (from: Spot) => {
+    setSwapFrom(from);
+    setSelectedId(null);
+    setFrameTarget(null);
+    setPanel("none");
+    flash("แตะช่องที่จะสลับรูปด้วย", 4000);
+  };
+  const canSwap = photoCapacity(board) > 1;
 
   /** ชิ้นที่เพิ่งหยิบจากถาด: กด "เรียบร้อย"/"ลบ" แล้วกลับไปที่ถาดเดิม (หยิบต่อได้เลย) */
   const backToTray = () => {
@@ -446,7 +471,6 @@ export default function BoothApp() {
     setTrayItemId(null);
     setDesignId(null);
     setSend("idle");
-    setPicked([]);
     setSelectedId(null);
     setHist(createHistory(createBoard("strips-2x4")));
     setStep("mode");
@@ -564,8 +588,10 @@ export default function BoothApp() {
           onChange={setLayoutId}
           onBack={single ? undefined : () => setStep("mode")}
           onNext={() => {
-            if (isScrap) setLayoutId("strips-2x4");
-            setStep("photos");
+            // ไม่มีขั้นเลือกรูปแล้ว: เข้าบอร์ดเลย ใส่รูปบนบอร์ดที่เห็นกรอบจริง
+            const lid = isScrap ? "strips-2x4" : layoutId;
+            setLayoutId(lid);
+            startBoard([], lid);
           }}
         />
         {closingDialog}
@@ -574,7 +600,6 @@ export default function BoothApp() {
   }
 
   if (view === "scrap") {
-    const cap = photoCapacity(createScrapbook(scrap.orientation, scrap.preset));
     return (
       <main className={s.page}>
         <ScrapSetup
@@ -584,37 +609,9 @@ export default function BoothApp() {
           onBack={single ? undefined : () => setStep("mode")}
           onNext={() => {
             setLayoutId("collage");
-            if (cap) setStep("photos");
-            else startBoard([], "collage");
+            startBoard([], "collage");
           }}
         />
-        {closingDialog}
-      </main>
-    );
-  }
-
-  if (step === "photos") {
-    return (
-      <main className={s.page}>
-        <PhotoStep
-          capacity={photoCapacity(isScrap ? createScrapbook(scrap.orientation, scrap.preset) : createBoard(layoutId))}
-          picked={picked}
-          photos={photos}
-          loading={loading}
-          onAdd={async () => {
-            const ids = await pickAndLoad(true);
-            if (ids.length) setPicked((p) => [...p, ...ids]);
-          }}
-          onRemove={(id) => setPicked((p) => p.filter((x) => x !== id))}
-          onBack={() => setStep(isScrap ? "scrap" : "layout")}
-          onSkip={() => startBoard([])}
-          onNext={() => startBoard(picked)}
-        />
-        {notice && (
-          <p className={s.toast} role="status">
-            {notice}
-          </p>
-        )}
         {closingDialog}
       </main>
     );
@@ -835,6 +832,7 @@ export default function BoothApp() {
         onFit={(fit) => live((b) => setSlotFit(b, selectedSlot.id, fit))}
         onGestureEnd={settle}
         onPick={() => pickInto({ slotId: selectedSlot.id })}
+        onSwap={selectedSlot.photoId && canSwap ? () => startSwap({ slotId: selectedSlot.id }) : undefined}
         onRemove={() => change((b) => setSlotPhoto(b, selectedSlot.id, null))}
         onDone={() => select(null)}
       />
@@ -855,6 +853,7 @@ export default function BoothApp() {
         onGestureEnd={settle}
         onPick={() => pickInto({ frameId: fid, cell })}
         onRemove={() => change((b) => setFramePhoto(b, fid, cell, null))}
+        onSwap={cellSlot.photoId && canSwap ? () => startSwap({ frameId: fid, cell }) : undefined}
         onDone={() => setFrameTarget(null)}
       />
     );
@@ -903,13 +902,19 @@ export default function BoothApp() {
   } else {
     side = (
       <>
-        <p className={s.hintLine}>แบบที่ {designText} · แตะชิ้นหรือช่องรูปบนบอร์ดเพื่อปรับด้วยแพด</p>
+        <p className={s.hintLine}>
+          {swapFrom
+            ? "แตะช่องที่จะสลับรูปด้วย"
+            : filled === 0 && capacity > 0
+              ? `แบบที่ ${designText} · แตะช่องหรือกด "ใส่รูป" เพื่อเริ่ม`
+              : `แบบที่ ${designText} · แตะชิ้นหรือช่องรูปบนบอร์ดเพื่อปรับด้วยแพด`}
+        </p>
         <nav className={s.dock} aria-label="เครื่องมือ">
           <button type="button" onClick={() => setPanel("tray")}>
             <Icon d={["M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1z", "M14 20v-4a2 2 0 0 1 2-2h4"]} />
             ของแต่ง
           </button>
-          <button type="button" onClick={() => pickInto(null)} disabled={loading}>
+          <button type="button" onClick={() => pickInto(null)} disabled={loading} data-hot={filled === 0 && capacity > 0 ? "" : undefined}>
             <Icon d={["M4 6a2 2 0 0 1 2-2h8", "M4 6v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6", "M16 5h6M19 2v6", "m4 17 5-5 4 4 2-2 5 5"]} />
             {loading ? "กำลังเปิด…" : `ใส่รูป ${filled}/${capacity}`}
           </button>
@@ -932,7 +937,6 @@ export default function BoothApp() {
           onClick={() => {
             if (window.confirm("เปลี่ยนแบบใหม่? งานบนบอร์ดนี้จะถูกแทนที่")) {
               select(null);
-              setPicked([]);
               setStep("mode");
             }
           }}

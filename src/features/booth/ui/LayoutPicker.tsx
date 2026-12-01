@@ -88,18 +88,18 @@ export function LayoutPicker({
 
       <div className={f.foot}>
         <button type="button" className={`${f.btn} ${f.primary}`} onClick={onNext} disabled={!board}>
-          ต่อไป: เลือกรูป {cap ? `${cap} รูป` : ""}
+          ต่อไป: แต่งบอร์ด{cap ? ` · ใส่รูปได้ ${cap} รูป` : ""}
         </button>
       </div>
     </div>
   );
 }
 
-/** จุดบอกขั้น (เลือกแบบ → เลือกรูป → แต่ง → เสร็จ) */
+/** จุดบอกขั้น (เลือกแบบ → แต่ง → เสร็จ) */
 export function Dots({ step }: { step: number }) {
   return (
-    <span className={f.dots} aria-label={`ขั้นที่ ${step + 1} จาก 4`}>
-      {[0, 1, 2, 3].map((i) => (
+    <span className={f.dots} aria-label={`ขั้นที่ ${step + 1} จาก 3`}>
+      {[0, 1, 2].map((i) => (
         <span key={i} className={f.dot} data-on={i === step || undefined} />
       ))}
     </span>

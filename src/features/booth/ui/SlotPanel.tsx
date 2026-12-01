@@ -68,8 +68,11 @@ export function SlotPanel({
   onPick,
   onRemove,
   onDone,
+  onSwap,
   top,
 }: {
+  /** สลับรูปกับช่องอื่น (แตะช่องปลายทางบนบอร์ด) */
+  onSwap?: () => void;
   /** แถวเหนือแพด (เช่นปุ่มเลือก กรอบ/รูป n ของกรอบรูป) */
   top?: React.ReactNode;
   slot: PhotoSlot;
@@ -195,6 +198,11 @@ export function SlotPanel({
             <button type="button" onClick={onPick}>
               เปลี่ยนรูป
             </button>
+            {onSwap && (
+              <button type="button" onClick={onSwap}>
+                สลับช่อง
+              </button>
+            )}
             <button type="button" onClick={onRemove}>
               เอารูปออก
             </button>

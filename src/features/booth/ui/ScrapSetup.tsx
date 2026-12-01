@@ -71,7 +71,7 @@ export function ScrapSetup({
 
       <div className={f.foot}>
         <button type="button" className={`${f.btn} ${f.primary}`} onClick={onNext}>
-          {cap ? `ต่อไป: เลือกรูป ${cap} รูป` : "ต่อไป: เริ่มแต่ง"}
+          {cap ? `ต่อไป: แต่งบอร์ด · ใส่รูปได้ ${cap} รูป` : "ต่อไป: เริ่มแต่ง"}
         </button>
       </div>
     </div>
