@@ -642,3 +642,45 @@
   stroke-width: 6px;
   opacity: 0.5;
 }
+
+/* แผ่นพิมพ์: สไตล์ลูกเล่น / ป้ายแถว / โค้ง */
+.styleChip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 70px;
+  min-height: 56px;
+  padding: 4px 10px;
+  border-radius: 14px;
+}
+.tabs .styleChip[aria-checked="true"] {
+  border: 3px solid var(--b-ink);
+  background: var(--b-pink-bg, #fff1f4);
+}
+.stylePreview {
+  font: 700 20px/1.1 var(--font-booth-head), sans-serif;
+  background-color: #f3ece7;
+  border-radius: 6px;
+}
+.styleName {
+  font-size: 11px;
+}
+.rowLabel {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--b-ink-2);
+  min-width: 44px;
+}
+.curveRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.curveRow input[type="range"] {
+  flex: 1;
+  accent-color: var(--b-accent);
+  min-height: 32px;
+}

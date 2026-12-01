@@ -3,6 +3,8 @@
  * ฟังก์ชันวัดความกว้างส่งเข้ามา (เบราว์เซอร์ใช้ canvas.measureText) จึงทดสอบได้ใน node
  */
 
+import { arcBox, canCurve, stylePad, type TextStyle } from "./textStyle";
+
 export type TextKind = "text" | "label" | "beads";
 
 export const TEXT_LIMITS: Record<TextKind, number> = { text: 60, label: 24, beads: 12 };
@@ -44,14 +46,23 @@ export const LINE_HEIGHT = 1.2;
 export const LABEL_TEXT = 0.36;
 
 /** ขนาดกล่องที่พอดีกับข้อความ (ไม่บีบตัวอักษร) · h ของป้าย/ลูกปัดคงเดิม */
-export function textBox(kind: TextKind, text: string, cur: { h: number; size?: number }, measure: Measure): { w: number; h: number } {
+export function textBox(
+  kind: TextKind,
+  text: string,
+  cur: { h: number; size?: number; style?: TextStyle; curve?: number },
+  measure: Measure,
+): { w: number; h: number } {
   if (kind === "text") {
     const size = cur.size ?? cur.h * 0.72;
+    // เผื่อลูกเล่น (ขอบ/เงา/แสง) และสระ/วรรณยุกต์ไทยด้านบน-ล่าง
+    const pad = size * (0.25 + stylePad(cur.style ?? "outline"));
+    if (cur.curve && canCurve(text)) {
+      const box = arcBox(Math.max(measure(text, size), size), size * LINE_HEIGHT, cur.curve);
+      return { w: box.w + pad * 2, h: box.h + pad * 2 };
+    }
     const lines = text.split("\n");
     const widest = Math.max(...lines.map((l) => measure(l, size)), size);
-    // เผื่อขอบตัวอักษร (stroke) ซ้าย-ขวา
-    // เผื่อสระ/วรรณยุกต์ไทยด้านบน-ล่าง
-    return { w: widest + size * 0.5, h: lines.length * size * LINE_HEIGHT + size * 0.5 };
+    return { w: widest + pad * 2, h: lines.length * size * LINE_HEIGHT + pad * 2 };
   }
   if (kind === "label") {
     return { w: Math.max(cur.h * 1.8, measure(text, cur.h * LABEL_TEXT) + cur.h * 0.9), h: cur.h };

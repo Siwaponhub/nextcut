@@ -22,10 +22,8 @@ const FRAMES: TrayEntry[] = [
 ];
 
 const TEXTS: TrayEntry[] = [
-  { key: "label:pink", name: "ป้ายชมพู", init: { kind: "label", text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45" } },
-  { key: "label:blue", name: "ป้ายฟ้า", init: { kind: "label", text: "happy birthday", fill: "#BFE0F7", ink: "#1F4E79" } },
-  { key: "text", name: "ลายมือ", init: { kind: "text", text: "our day ♡" } },
-  { key: "beads", name: "ลูกปัดชื่อ", init: { kind: "beads", text: "BFF♡" } },
+  // พิมพ์ก่อน แล้วค่อยเลือกฟอนต์/สไตล์ในแผ่นพิมพ์ (ไม่มีข้อความสำเร็จหลายแบบ)
+  { key: "text", name: "+ พิมพ์ข้อความ", init: { kind: "text", text: "ข้อความ" } },
 ];
 
 const PAPERS: TrayEntry[] = BACKGROUNDS.filter((b) => b.id !== "white").map((b) => ({
@@ -42,10 +40,10 @@ export interface TrayTab {
   cover?: TrayEntry;
 }
 
-const AA: TrayEntry = { key: "cover:text", name: "ข้อความ", init: { kind: "beads", text: "Aa" } };
+const AA: TrayEntry = { key: "cover:text", name: "ข้อความ", init: { kind: "text", text: "Aa" } };
 
 export const TRAY_TABS: TrayTab[] = [
-  { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, sticker("cat-face"), sticker("cat-paw"), sticker("star"), sticker("heart"), TEXTS[0], TEXTS[2], sticker("flower"), TEXTS[3]] },
+  { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, sticker("cat-face"), sticker("cat-paw"), sticker("star"), sticker("heart"), TEXTS[0], sticker("flower")] },
   { id: "frame", name: "กรอบรูป", entries: FRAMES },
   { id: "text", name: "ข้อความ", entries: TEXTS },
   { id: "cat", name: "ชุดแมว", entries: CAT_STICKERS.map((s) => sticker(s.id)) },

@@ -31,11 +31,11 @@ import {
 } from "./model/board";
 import { canRedo, canUndo, commit, createHistory, end, redo, replace, undo } from "./model/history";
 import { getLayout } from "./model/layouts";
-import type { Board, Item, Orientation, Point } from "./model/types";
+import type { Board, Item, Orientation, Point, TextItem } from "./model/types";
 import type { BoothMode, ScrapPreset } from "./model/board";
 import { ModePicker } from "./ui/ModePicker";
 import { ScrapSetup } from "./ui/ScrapSetup";
-import { availableFonts, DEFAULT_LABEL_FONT, DEFAULT_TEXT_FONT } from "./model/fonts";
+import { availableFonts, DEFAULT_TEXT_FONT } from "./model/fonts";
 import { TextSheet, type TextLikeItem, type TextPatch } from "./ui/TextSheet";
 import { loadBoard, loadDesigns, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, saveDesigns, savePhoto, type FlowStep } from "./persist/boardStorage";
 import { clampCopies, designNumber, designTotals, upsertDesign, type Design } from "./model/designs";
@@ -81,7 +81,7 @@ function useRemaining(endsAt: number | null): string | null {
 
 type Panel = "none" | "tray" | "bg" | "layers" | "text";
 
-const isTextLike = (it: Item | null): it is TextLikeItem => !!it && (it.kind === "text" || it.kind === "label" || it.kind === "beads");
+const isTextLike = (it: Item | null): it is TextLikeItem => !!it && it.kind === "text";
 
 const Icon = ({ d }: { d: string[] }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -110,8 +110,8 @@ export default function BoothApp() {
   // เซฟสำเร็จกี่ครั้ง (เล่นโปรยฉลอง + มาสคอตยิ้ม)
   const [celebrate, setCelebrate] = useState(0);
   // ฟอนต์/สีล่าสุดที่ลูกค้าเลือก (ใช้กับข้อความชิ้นถัดไปใน session นี้)
-  const [lastText, setLastText] = useState({ font: DEFAULT_TEXT_FONT, color: "#ffffff", outline: true });
-  const [lastLabel, setLastLabel] = useState({ font: DEFAULT_LABEL_FONT, fill: "#F6B8CC", ink: "#6E2B45" });
+  /** ข้อความใหม่ใช้ฟอนต์/สี/สไตล์ล่าสุด */
+  const [lastText, setLastText] = useState<Pick<TextItem, "font" | "color" | "style" | "fx">>({ font: DEFAULT_TEXT_FONT, color: "#ffffff", style: "outline" });
   // กรอบรูปที่เลือก: แพดคุมทั้งกรอบ หรือรูปในช่องที่ cell
   const [frameTarget, setFrameTarget] = useState<{ id: string; cell: number } | null>(null);
   const [preview, setPreview] = useState(false);
@@ -353,7 +353,7 @@ export default function BoothApp() {
   const onTrayPick = (e: TrayEntry) => {
     // ข้อความใหม่ใช้ฟอนต์/สีล่าสุด · ป้ายสำเร็จรูปในถาดยังกำหนดคู่สีของตัวเอง
     const init =
-      e.init.kind === "text" ? { ...e.init, ...lastText } : e.init.kind === "label" ? { ...e.init, font: lastLabel.font } : e.init;
+      e.init.kind === "text" ? { ...e.init, ...lastText } : e.init;
     let item = createItem(board, init);
     // แบบตัดแบ่ง: วางกลางใบที่แตะล่าสุด (ไม่วางทับเส้นตัดกลางบอร์ด)
     const ps = boardPieces(board);
@@ -376,9 +376,8 @@ export default function BoothApp() {
   const onTextChange = useCallback(
     (id: string, kind: Item["kind"], p: TextPatch) => {
       live((b) => syncLinked(patchItem(b, id, p as Partial<Item>), id));
-      if (kind === "text" && (p.font || p.color || p.outline !== undefined))
-        setLastText((l) => ({ font: p.font ?? l.font, color: p.color ?? l.color, outline: p.outline ?? l.outline }));
-      if (kind === "label" && (p.font || p.fill)) setLastLabel((l) => ({ font: p.font ?? l.font, fill: p.fill ?? l.fill, ink: p.ink ?? l.ink }));
+      if (kind === "text" && (p.font || p.color || p.style || "fx" in p))
+        setLastText((l) => ({ font: p.font ?? l.font, color: p.color ?? l.color, style: p.style ?? l.style, fx: "fx" in p ? p.fx : l.fx }));
     },
     [],
   );
@@ -458,7 +457,7 @@ export default function BoothApp() {
       }
     }
     if (bitmaps.size) setPhotos((m) => new Map([...m, ...bitmaps]));
-    setHist(createHistory(d.board));
+    setHist(createHistory(migrateBoard(d.board)));
     setLayoutId(d.layoutId);
     setDesignId(d.id);
     setSend(d.sentAt ? "sent" : "failed");

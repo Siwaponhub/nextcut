@@ -77,10 +77,16 @@ export interface TextItem extends ItemBase {
   /** id ฟอนต์ */
   font: string;
   color: string;
-  /** ขอบตัวอักษรสีเข้ม (ไม่มี = มีขอบ · บอร์ดเก่า) */
+  /** ขอบตัวอักษรสีเข้ม (บอร์ดเก่า · ใหม่ใช้ style) */
   outline?: boolean;
   /** ขนาดตัวอักษร (หน่วยออกแบบ) · ไม่มี = 0.72 × ความสูง (บอร์ดเก่า) */
   size?: number;
+  /** สไตล์ลูกเล่น (ดู model/textStyle.ts) · ไม่มี = ตาม outline */
+  style?: "plain" | "outline" | "sticker" | "pop" | "marker" | "glow";
+  /** สีของลูกเล่นที่ตั้งเอง · ไม่มี = อัตโนมัติ */
+  fx?: string;
+  /** โค้ง -1..1 (บวก = โค้งขึ้น) · เฉพาะบรรทัดเดียว */
+  curve?: number;
 }
 
 export interface BeadsItem extends ItemBase {

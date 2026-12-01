@@ -9,6 +9,7 @@ import { getBackground, getSticker } from "./builtin";
 import { libraryAsset, type LoadedAsset } from "./library";
 import { edgePoints } from "./paperEdge";
 import { boardPieces, clipPiece } from "../model/linked";
+import { arcAngle, canCurve, fxColor, stylePad, textStyle } from "../model/textStyle";
 
 /** รูปที่โหลดแล้ว (id → รูป) */
 export type PhotoSource = CanvasImageSource & { width: number; height: number };
@@ -275,24 +276,99 @@ export function fontCss(o: Pick<DrawOptions, "fonts">, id: string | undefined, p
   return `${fontDef(id)?.weight ?? 600} ${px}px ${fontFamily(o, id)}`;
 }
 
+/**
+ * ข้อความ + ลูกเล่น (model/textStyle.ts) · วาด 2 รอบ: ชั้นหลัง (ขอบ/เงา/แถบ) ของทุกบรรทัดก่อน แล้วค่อยตัวอักษร
+ * โค้ง: วางทีละตัวอักษรบนส่วนโค้งของวงกลม (เฉพาะบรรทัดเดียว)
+ */
 function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o: DrawOptions) {
   const size = it.size ?? it.h * 0.72;
-  const lines = it.text.split("\n");
-  const lh = size * LINE_HEIGHT;
+  const style = textStyle(it);
+  const fx = fxColor(it);
+  const pad = size * (0.25 + stylePad(style));
+  const maxW = Math.max(1, it.w - pad * 2);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = fontCss(o, it.font, size);
   ctx.lineJoin = "round";
-  lines.forEach((line, i) => {
-    const y = (i - (lines.length - 1) / 2) * lh;
-    if (it.outline !== false) {
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = size * 0.17;
-      ctx.strokeText(line, 0, y, it.w);
+  const px = o.pxPerUnit * it.s;
+
+  const back = (t: string, x: number, y: number, mw?: number) => {
+    switch (style) {
+      case "outline":
+        ctx.strokeStyle = fx;
+        ctx.lineWidth = size * 0.17;
+        ctx.strokeText(t, x, y, mw);
+        break;
+      case "sticker":
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.25)";
+        ctx.shadowBlur = size * 0.12 * px;
+        ctx.shadowOffsetY = size * 0.05 * px;
+        ctx.strokeStyle = fx;
+        ctx.lineWidth = size * 0.34;
+        ctx.strokeText(t, x, y, mw);
+        ctx.restore();
+        break;
+      case "pop":
+        ctx.fillStyle = fx;
+        for (let k = 3; k >= 1; k--) ctx.fillText(t, x + k * size * 0.035, y + k * size * 0.035, mw);
+        break;
+      case "marker": {
+        const tw = Math.min(ctx.measureText(t).width, mw ?? Infinity);
+        ctx.fillStyle = fx;
+        ctx.beginPath();
+        ctx.roundRect(x - tw / 2 - size * 0.12, y - size * 0.02, tw + size * 0.24, size * 0.46, size * 0.1);
+        ctx.fill();
+        break;
+      }
+      case "glow":
+        ctx.save();
+        ctx.shadowColor = fx;
+        ctx.shadowBlur = size * 0.45 * px;
+        ctx.fillStyle = fx;
+        ctx.fillText(t, x, y, mw);
+        ctx.fillText(t, x, y, mw);
+        ctx.restore();
+        break;
     }
+  };
+  const front = (t: string, x: number, y: number, mw?: number) => {
     ctx.fillStyle = it.color;
-    ctx.fillText(line, 0, y, it.w);
-  });
+    ctx.fillText(t, x, y, mw);
+  };
+
+  if (it.curve && canCurve(it.text)) {
+    const chars = graphemes(it.text);
+    const widths = chars.map((c) => ctx.measureText(c).width);
+    const W = Math.max(widths.reduce((a, b) => a + b, 0), 1);
+    const a = arcAngle(it.curve);
+    if (Math.abs(a) >= 0.01) {
+      const A = Math.abs(a);
+      const sgn = Math.sign(a);
+      const R = W / A;
+      const cyc = (R * (1 + Math.cos(A / 2))) / 2;
+      const place = (fn: typeof back) => {
+        let cum = 0;
+        chars.forEach((c, i) => {
+          const th = -A / 2 + (cum + widths[i] / 2) / R;
+          cum += widths[i];
+          ctx.save();
+          ctx.translate(R * Math.sin(th), sgn * (cyc - R * Math.cos(th)));
+          ctx.rotate(sgn * th);
+          fn(c, 0, 0);
+          ctx.restore();
+        });
+      };
+      place(back);
+      place(front);
+      return;
+    }
+  }
+  const lines = it.text.split("\n");
+  const lh = size * LINE_HEIGHT;
+  const ys = lines.map((_, i) => (i - (lines.length - 1) / 2) * lh);
+  lines.forEach((line, i) => back(line, 0, ys[i], maxW));
+  lines.forEach((line, i) => front(line, 0, ys[i], maxW));
 }
 
 const BEAD_COLORS = ["#FFFFFF", "#FFD6E0", "#CFE9FF", "#FFF1B8", "#DDF4E9"];

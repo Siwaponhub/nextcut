@@ -31,8 +31,18 @@ export function textSlotsToItems(texts: Board["texts"]): Item[] {
 
 /** บอร์ดที่บันทึกไว้ก่อนข้อ 24: ย้ายข้อความของแบบมาเป็นชิ้นข้อความ */
 export function migrateBoard(board: Board): Board {
-  if (!board.texts?.length) return board.texts ? board : { ...board, texts: [] };
-  return { ...board, texts: [], items: [...textSlotsToItems(board.texts), ...board.items] };
+  // ป้าย/ลูกปัด (ยกเลิกแล้ว) → ข้อความสไตล์สติ๊กเกอร์ ข้อความเดิม ตำแหน่งเดิม
+  const legacy = board.items.some((it) => it.kind === "label" || it.kind === "beads");
+  const items = legacy ? board.items.map(legacyTextToText) : board.items;
+  if (!board.texts?.length) return board.texts && !legacy ? board : { ...board, texts: [], items };
+  return { ...board, texts: [], items: [...textSlotsToItems(board.texts), ...items] };
+}
+
+function legacyTextToText(it: Item): Item {
+  if (it.kind !== "label" && it.kind !== "beads") return it;
+  const { fill: _f, ink, font, ...base } = it.kind === "label" ? it : { ...it, fill: "", ink: "#4A2B37", font: undefined };
+  void _f;
+  return { ...base, kind: "text", font: font ?? "Mali", color: ink, style: "sticker", size: it.h * (it.kind === "label" ? 0.45 : 0.6) } as Item;
 }
 
 /** ชิ้นที่เป็นกรอบรูป (มีช่องใส่รูป) */
@@ -138,7 +148,7 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
     case "label":
       return { ...common, kind, text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45", font: "Mitr", ...rest } as Item;
     case "text":
-      return { ...common, kind, text: "our day ♡", font: "Mali", color: "#ffffff", outline: true, size: 23, ...rest } as Item;
+      return { ...common, kind, text: "our day ♡", font: "Mali", color: "#ffffff", style: "outline", size: 23, ...rest } as Item;
     case "beads":
       return { ...common, kind, text: "BFF♡", ...rest } as Item;
     case "paper":
