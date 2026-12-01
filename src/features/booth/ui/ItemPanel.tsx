@@ -136,10 +136,8 @@ export function ItemPanel({
   return (
     <section className={s.panel} aria-label={`ปรับ${name}`}>
       <div className={s.head}>
-        <span className={s.title}>
-          ปรับ{name}
-          {linkedCount > 1 && <span className={s.linkBadge}> ×{linkedCount}</span>}
-        </span>
+        {/* ไม่แสดงชื่อชิ้น (ชื่ออยู่ที่ aria-label ของแผง) · แสดงแค่จำนวนสำเนาถ้าใส่ทุกใบ */}
+        <span className={s.title}>{linkedCount > 1 && <span className={s.linkBadge}>×{linkedCount}</span>}</span>
         {/* ความไวของแพด: เต่า = ละเอียด · กระต่าย = เร็ว */}
         <button type="button" className={`${s.chip} ${s.iconChip}`} aria-pressed={fine} onClick={() => setFine(true)} aria-label="ละเอียด (ขยับช้า)" title="ละเอียด">
           🐢
