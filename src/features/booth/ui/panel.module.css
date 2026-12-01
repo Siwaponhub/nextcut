@@ -246,6 +246,27 @@
   overflow-y: auto;
   align-content: start;
 }
+/* ถาดเต็มจอ (มือถือ): ทับทั้งจอ กริดเลื่อนได้ในพื้นที่ที่เหลือ */
+.trayFull {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.trayFull .trayGrid {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 10px;
+}
+.trayFull .tileBox {
+  height: auto;
+  aspect-ratio: 1;
+}
 .tile {
   display: flex;
   flex-direction: column;
@@ -353,6 +374,7 @@
 @media (min-width: 900px) and (orientation: landscape) {
   .trayGrid {
     max-height: 58dvh;
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   }
   .pad {
     height: 42dvh;

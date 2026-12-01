@@ -1,5 +1,5 @@
 import { BACKGROUNDS, STICKERS } from "../canvas/builtin";
-import type { LibraryAsset } from "@/features/library/types";
+import { sortCategories, type LibraryAsset } from "@/features/library/types";
 import type { Item, ItemKind } from "../model/types";
 
 /** ของในถาด: ชื่อ + ค่าตั้งต้นของชิ้นที่จะสร้าง (ชุดตั้งต้นในแอป · แพ็กของร้านจะเพิ่มทีหลังในส่วน C) */
@@ -62,18 +62,26 @@ export const libStickerEntry = (a: LibraryAsset): TrayEntry => ({
  * ถาดรวมของตกแต่งของร้าน: แนะนำ (ของร้านที่ตั้งเป็นแนะนำก่อน) → หมวดของร้าน → หมวดชุดตั้งต้น
  * กระดาษลายของร้าน (ที่เปิด "ใช้เป็นกระดาษแปะ") อยู่ในหมวดกระดาษลาย
  */
-export function buildTrayTabs(lib: LibraryAsset[]): TrayTab[] {
+/**
+ * แท็บในถาด: แนะนำ · กรอบรูป · ข้อความ · หมวดของร้าน (ตามลำดับที่ตั้ง) · พื้นฐาน · กระดาษลาย
+ */
+export function buildTrayTabs(lib: LibraryAsset[], categoryOrder: string[] = []): TrayTab[] {
   const stickers = lib.filter((a) => a.type === "sticker");
   const papers = lib.filter((a) => a.type === "background" && a.asPaper && a.mode !== "cover");
-  const cats = [...new Set(stickers.map((a) => a.category))];
+  const cats = sortCategories([...new Set(stickers.map((a) => a.category))], categoryOrder);
   const shopTabs: TrayTab[] = cats.map((c) => ({ id: `cat:${c}`, name: c, entries: stickers.filter((a) => a.category === c).map(libStickerEntry) }));
   const rec = [...stickers.filter((a) => a.recommended).map(libStickerEntry), ...TRAY_TABS[0].entries];
   const paperTab = TRAY_TABS.find((t) => t.id === "paper")!;
   const shopPapers = papers.map((a) => ({ key: `paper:lib:${a.id}`, name: a.name, init: { kind: "paper" as const, bgId: `lib:${a.id}`, edge: a.edge ?? "torn" } }));
+  const tab = (id: string) => TRAY_TABS.find((t) => t.id === id)!;
+  const basic = tab("sticker");
   return [
     { ...TRAY_TABS[0], entries: rec },
+    tab("frame"),
+    tab("text"),
     ...shopTabs,
-    ...TRAY_TABS.slice(1).map((t) => (t.id === "paper" ? { ...paperTab, entries: [...shopPapers, ...paperTab.entries] } : t)),
+    shopTabs.length ? { ...basic, name: "พื้นฐาน" } : basic,
+    { ...paperTab, entries: [...shopPapers, ...paperTab.entries] },
   ];
 }
 

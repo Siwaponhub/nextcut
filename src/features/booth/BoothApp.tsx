@@ -97,7 +97,7 @@ export default function BoothApp() {
   const storageKey = session.storageKey;
   // คลังของตกแต่งของร้าน (Firestore) · ไม่ใช้ตอนพัฒนาแบบ session ปลอม ถ้าไม่มี Firebase
   const library = useLibrary();
-  const trayTabs = useMemo(() => buildTrayTabs(library.assets), [library.assets]);
+  const trayTabs = useMemo(() => buildTrayTabs(library.assets, library.settings.categoryOrder), [library.assets, library.settings.categoryOrder]);
 
   // ---------- เปิดงานเดิม / บันทึกอัตโนมัติ ----------
   useEffect(() => {
@@ -420,7 +420,7 @@ export default function BoothApp() {
   if (effectivePanel === "layers") {
     side = <LayersPanel items={board.items} names={names} photos={photos} selectedId={selectedId} onSelect={(id) => select(id)} onClose={() => setPanel("none")} />;
   } else if (effectivePanel === "tray") {
-    side = <Tray tabs={trayTabs} recent={recent} revision={library.revision} onPick={onTrayPick} onClose={wide ? undefined : () => setPanel("none")} />;
+    side = <Tray tabs={trayTabs} recent={recent} revision={library.revision} onPick={onTrayPick} onClose={wide ? undefined : () => setPanel("none")} full={!wide} />;
   } else if (effectivePanel === "bg") {
     side = (
       <BackgroundPicker

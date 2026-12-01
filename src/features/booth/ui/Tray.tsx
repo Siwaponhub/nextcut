@@ -16,9 +16,12 @@ function preview(e: TrayEntry): Item {
   return createItem(DUMMY, e.init);
 }
 
+/** สติ๊กเกอร์/กระดาษลายดูจากรูปก็รู้ ไม่ต้องมีชื่อ (ชื่อยังอยู่ใน aria-label) · กรอบรูป/ข้อความยังมีชื่อ */
+const showName = (e: TrayEntry) => e.init.kind !== "sticker" && e.init.kind !== "paper";
+
 /**
- * ถาดของแต่ง (PHOTOBOOTH_PLAN.md ข้อ 12): ใช้ล่าสุด + แท็บหมวด + กริด
- * แตะชิ้น = วางกลางบอร์ดและเปิดแพดให้ปรับต่อ
+ * ถาดของแต่ง (PHOTOBOOTH_PLAN.md ข้อ 12, 23): ใช้ล่าสุด + แท็บหมวด + กริด
+ * แตะชิ้น = วางกลางบอร์ดและเปิดแพดให้ปรับต่อ · full = เต็มจอ (มือถือ) เห็นของได้มากขึ้น
  */
 export function Tray({
   tabs,
@@ -26,6 +29,7 @@ export function Tray({
   revision,
   onPick,
   onClose,
+  full = false,
 }: {
   tabs: TrayTab[];
   recent: string[];
@@ -33,6 +37,7 @@ export function Tray({
   revision?: number;
   onPick: (e: TrayEntry) => void;
   onClose?: () => void;
+  full?: boolean;
 }) {
   const [tab, setTab] = useState(tabs[0].id);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
@@ -41,7 +46,7 @@ export function Tray({
   const recentEntries = recent.map((k) => index.get(k)).filter((e): e is TrayEntry => !!e);
 
   return (
-    <section className={s.panel} aria-label="ถาดของแต่ง">
+    <section className={full ? `${s.panel} ${s.trayFull}` : s.panel} aria-label="ถาดของแต่ง" role={full ? "dialog" : undefined} aria-modal={full || undefined}>
       <div className={s.head}>
         <span className={s.title}>ของแต่ง</span>
         {onClose && (
@@ -76,11 +81,11 @@ export function Tray({
 
       <div className={s.trayGrid} role="tabpanel">
         {current.entries.map((e) => (
-          <button key={e.key} type="button" className={s.tile} onClick={() => onPick(e)}>
+          <button key={e.key} type="button" className={s.tile} onClick={() => onPick(e)} aria-label={showName(e) ? undefined : e.name}>
             <span className={s.tileBox}>
-              <ItemThumb item={previews.get(e.key)!} photos={EMPTY_PHOTOS} size={46} revision={revision} />
+              <ItemThumb item={previews.get(e.key)!} photos={EMPTY_PHOTOS} size={full ? 60 : 46} revision={revision} />
             </span>
-            <span className={s.tileName}>{e.name}</span>
+            {showName(e) && <span className={s.tileName}>{e.name}</span>}
           </button>
         ))}
       </div>

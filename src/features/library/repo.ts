@@ -1,6 +1,6 @@
 import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { describeError, ensureDeviceUser, firestore } from "@/lib/firebase/client";
-import type { LibraryAsset, LibrarySettings } from "./types";
+import { EMPTY_SETTINGS, type LibraryAsset, type LibrarySettings } from "./types";
 
 /** อ่าน/เขียนคลังของตกแต่งใน Firestore (กฎใน firestore.rules: ทุกคนอ่านได้ เขียนได้เฉพาะเครื่องของร้าน) */
 
@@ -44,14 +44,19 @@ export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): 
     doc(firestore(), "publicConfig", "library"),
     (snap) => {
       const d = snap.data() ?? {};
-      onData({ disabledLayouts: Array.isArray(d.disabledLayouts) ? d.disabledLayouts.filter((x: unknown) => typeof x === "string") : [] });
+      const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === "string") : []);
+      onData({ disabledLayouts: strings(d.disabledLayouts), categoryOrder: strings(d.categoryOrder) });
     },
-    () => onData({ disabledLayouts: [] }),
+    () => onData(EMPTY_SETTINGS),
   );
 }
 
 export async function setDisabledLayouts(ids: string[]): Promise<void> {
-  await setDoc(doc(firestore(), "publicConfig", "library"), { disabledLayouts: ids });
+  await setDoc(doc(firestore(), "publicConfig", "library"), { disabledLayouts: ids }, { merge: true });
+}
+
+export async function setCategoryOrder(order: string[]): Promise<void> {
+  await setDoc(doc(firestore(), "publicConfig", "library"), { categoryOrder: order.slice(0, 60) }, { merge: true });
 }
 
 export type NewAsset = Omit<LibraryAsset, "id" | "createdAt">;

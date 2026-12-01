@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { loadLibrary } from "@/features/booth/canvas/library";
 import { subscribeLibrary, subscribeLibrarySettings } from "./repo";
-import type { LibraryAsset, LibrarySettings } from "./types";
+import { EMPTY_SETTINGS, type LibraryAsset, type LibrarySettings } from "./types";
 
 /**
  * คลังของตกแต่งของร้าน (ที่เปิดใช้) + ค่าตั้ง สำหรับแอปลูกค้า
@@ -13,7 +13,7 @@ import type { LibraryAsset, LibrarySettings } from "./types";
  */
 export function useLibrary(enabled = true): { assets: LibraryAsset[]; settings: LibrarySettings; revision: number } {
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
-  const [settings, setSettings] = useState<LibrarySettings>({ disabledLayouts: [] });
+  const [settings, setSettings] = useState<LibrarySettings>(EMPTY_SETTINGS);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
