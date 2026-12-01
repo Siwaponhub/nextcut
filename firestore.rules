@@ -72,6 +72,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // แพ็กสำเร็จรูป + ราคาปริ้นเพิ่ม (ข้อ 29): เฉพาะเครื่องของร้าน (ลูกค้าเห็นราคาจากสำเนาใน session)
+    match /config/shop {
+      allow read: if isStaff();
+      allow write: if isStaff()
+        && request.resource.data.keys().hasOnly(['packages', 'extraPrintPrice'])
+        && request.resource.data.packages is list && request.resource.data.packages.size() <= 12
+        && request.resource.data.extraPrintPrice is int && request.resource.data.extraPrintPrice >= 0 && request.resource.data.extraPrintPrice <= 9999;
+    }
+
     // ป้ายสาธารณะว่าตั้งรหัสร้านแล้วหรือยัง (หน้า /admin ใช้เลือกว่าจะให้ "ตั้งรหัส" หรือ "กรอกรหัส")
     match /publicConfig/shop {
       allow get: if true;
@@ -98,8 +107,18 @@ service cloud.firestore {
       return request.auth != null && resource.data.get('claimedBy', null) == request.auth.uid;
     }
 
+    // แพ็กของ session: ทำได้กี่แบบ (null = ไม่จำกัด) · ปริ้นรวมกี่แผ่น · ราคาแผ่นที่เพิ่ม
+    function validPlan(p) {
+      return p.keys().hasOnly(['designQuota', 'includedPrints', 'extraPrintPrice'])
+        && (p.designQuota == null || (p.designQuota is int && p.designQuota >= 1 && p.designQuota <= 50))
+        && p.includedPrints is int && p.includedPrints >= 0 && p.includedPrints <= 20
+        && p.extraPrintPrice is int && p.extraPrintPrice >= 0 && p.extraPrintPrice <= 9999;
+    }
+
     function validNewSession(d) {
-      return d.keys().hasOnly(['label', 'status', 'durationMin', 'createdAt', 'createdBy', 'openedAt'])
+      return d.keys().hasOnly(['label', 'status', 'durationMin', 'createdAt', 'createdBy', 'openedAt', 'plan', 'designsDone'])
+        && (!('plan' in d) || validPlan(d.plan))
+        && (!('designsDone' in d) || d.designsDone == 0)
         && d.label is string && d.label.size() > 0 && d.label.size() <= 40
         && d.status in ['pending', 'open']
         && (d.durationMin == null || (d.durationMin is int && d.durationMin >= 1 && d.durationMin <= 600))
@@ -127,12 +146,36 @@ service cloud.firestore {
         // 2) เครื่องลูกค้ารายงานสถานะงาน
         || (ownsSession() && resource.data.status == 'open'
             && changedOnly(['activity']) && validActivity(request.resource.data.activity))
-        // 3) ลูกค้าปิดเองหลังเซฟ หรือกด "จบเลย" (เฉพาะตอนพนักงานขอปิดแล้ว)
-        || (ownsSession() && resource.data.status == 'open' && 'closeRequestedAt' in resource.data
+        // 3) ลูกค้ากด "จบ" ได้ทุกเมื่อ (ข้อ 29) หรือปิดเองหลังเซฟตอนพนักงานขอปิด
+        || (ownsSession() && resource.data.status == 'open'
             && changedOnly(['status', 'closedAt', 'closedBy', 'activity'])
             && request.resource.data.status == 'closed'
             && request.resource.data.closedBy == 'customer'
-            && request.resource.data.closedAt == request.time);
+            && request.resource.data.closedAt == request.time)
+        // 4) ลูกค้าส่งแบบให้ร้าน / เปลี่ยนจำนวนแผ่น (ข้อ 29): แบบใหม่นับโควตาทีละ 1 ไม่เกินแพ็ก
+        || (ownsSession() && resource.data.status == 'open'
+            && changedOnly(['prints', 'designsDone', 'activity'])
+            && request.resource.data.prints.keys().hasOnly(['designs', 'copies'])
+            && request.resource.data.prints.designs is int && request.resource.data.prints.copies is int
+            && request.resource.data.prints.designs <= 60 && request.resource.data.prints.copies <= 300
+            && request.resource.data.get('designsDone', 0) <= resource.data.get('designsDone', 0) + 1
+            && (resource.data.get('plan', {}).get('designQuota', null) == null
+                || request.resource.data.get('designsDone', 0) <= resource.data.plan.designQuota));
+
+      // รูปที่ลูกค้าส่งให้ร้าน: ลูกค้าเขียนได้เฉพาะ session ของตัวเองที่ยังเปิด (อ่านไม่ได้) · ร้านอ่าน/ลบ
+      match /prints/{printId} {
+        function parent() {
+          return get(/databases/$(database)/documents/sessions/$(token)).data;
+        }
+        allow read, delete: if isStaff();
+        allow create, update: if request.auth != null
+          && parent().get('claimedBy', null) == request.auth.uid
+          && parent().status == 'open'
+          && request.resource.data.keys().hasOnly(['src', 'copies', 'createdAt', 'updatedAt'])
+          && request.resource.data.src is string && request.resource.data.src.size() < 950000
+          && request.resource.data.src.matches('^data:image/jpeg;base64,.*')
+          && request.resource.data.copies is int && request.resource.data.copies >= 0 && request.resource.data.copies <= 5;
+      }
     }
 
     // ---------- คลังของตกแต่งของร้าน (สติ๊กเกอร์ / พื้นหลัง) ----------
