@@ -8,6 +8,7 @@ import { LibraryPage } from "./LibraryPage";
 import { SessionsPage } from "./SessionsPage";
 import type { SessionRecord } from "@/features/access/model";
 import { demoSessions } from "./demoSessions";
+import { CatMascot } from "@/features/booth/ui/CatMascot";
 import s from "./admin.module.css";
 
 /**
@@ -124,6 +125,9 @@ function PasscodeForm({ setup, onDone }: { setup: boolean; onDone: () => void })
   return (
     <main className={s.center}>
       <form className={s.card} onSubmit={submit}>
+        <span className={s.cardMascot}>
+          <CatMascot mood="hi" size={72} />
+        </span>
         <h1 className={s.h1}>{setup ? "ตั้งรหัสร้าน" : "กรอกรหัสร้าน"}</h1>
         <p className={s.muted}>
           {setup

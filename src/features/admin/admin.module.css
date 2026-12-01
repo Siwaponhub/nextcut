@@ -4,18 +4,21 @@
  */
 .page,
 .center {
-  --a-bg: #fbf7f5;
-  --a-ink: #4a2b37;
-  --a-ink-2: #5e4a52;
-  --a-line: #eadce1;
-  --a-pink: #ff8fab;
-  --a-pink-bg: #ffe3ea;
+  --a-bg: #fff6ec;
+  --a-ink: #4a2e1f;
+  --a-ink-2: #6e4a35;
+  --a-line: #f1d3b4;
+  --a-pink: #ff9a3d;
+  --a-pink-bg: #ffe6cc;
   --a-surface: #ffffff;
+
+  /* ลายรอยเท้าแมวจาง ๆ (ชุดเดียวกับแอปลูกค้า ธีมแมวส้ม) */
+  --a-pattern: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'><g fill='%23ffe3c4'><g transform='translate(16 17) rotate(-18)'><ellipse cx='0' cy='3' rx='5.2' ry='4.4'/><ellipse cx='-5.6' cy='-3.2' rx='2' ry='2.5'/><ellipse cx='-2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='5.6' cy='-3.2' rx='2' ry='2.5'/></g><g transform='translate(48 49) rotate(16)'><ellipse cx='0' cy='3' rx='5.2' ry='4.4'/><ellipse cx='-5.6' cy='-3.2' rx='2' ry='2.5'/><ellipse cx='-2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='2' cy='-6.6' rx='2' ry='2.6'/><ellipse cx='5.6' cy='-3.2' rx='2' ry='2.5'/></g></g></svg>");
 
   min-height: 100dvh;
   box-sizing: border-box;
   color: var(--a-ink);
-  background: var(--a-bg);
+  background: var(--a-bg) var(--a-pattern) 0 0 / 64px 64px;
   /* หลังร้านเป็นโทนสว่างเสมอ: ไม่ให้ช่องกรอก/ตัวเลือกของเบราว์เซอร์ตามธีมมืดของ NextCut */
   color-scheme: light;
   font-family: var(--font-ui), sans-serif;
@@ -299,7 +302,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(74, 43, 55, 0.45);
+  background: rgba(74, 46, 31, 0.45);
   overflow-y: auto;
   color-scheme: light;
 }
@@ -401,8 +404,8 @@
   justify-content: center;
   gap: 6px;
   padding: max(10px, env(safe-area-inset-top)) 12px 10px;
-  background: #fbf7f5;
-  border-bottom: 1px solid #eadce1;
+  background: #fff6ec;
+  border-bottom: 1px solid #f1d3b4;
   font-family: var(--font-ui), sans-serif;
   color-scheme: light;
 }
@@ -410,16 +413,16 @@
   min-height: 40px;
   padding: 0 16px;
   border-radius: 20px;
-  border: 2px solid #eadce1;
+  border: 2px solid #f1d3b4;
   background: #fff;
-  color: #4a2b37;
+  color: #4a2e1f;
   font: inherit;
   font-size: 14px;
   cursor: pointer;
 }
 .adminNav button[aria-pressed="true"] {
-  border-color: #4a2b37;
-  background: #ffe3ea;
+  border-color: #4a2e1f;
+  background: #ffe6cc;
   font-weight: 600;
 }
 
@@ -700,16 +703,16 @@
   min-height: 40px;
   padding: 0 10px;
   border-radius: 10px;
-  border: 2px solid var(--a-line, #eadce1);
+  border: 2px solid var(--a-line, #f1d3b4);
   background: var(--a-surface, #fff);
-  color: var(--a-ink, #4a2b37);
+  color: var(--a-ink, #4a2e1f);
   font: inherit;
   font-size: 15px;
   box-sizing: border-box;
 }
 :is(.page, .center, .scrim) :where(input, select, textarea):focus-visible {
   outline: none;
-  border-color: var(--a-pink, #ff8fab);
+  border-color: var(--a-pink, #ff9a3d);
 }
 
 /* แพ็ก & ราคา: ชื่อเต็มแถว แล้วตัวเลขเรียงแถวเดียว */
@@ -772,7 +775,7 @@
   border-radius: 14px;
   border: 2px solid var(--a-ink);
   background: var(--a-surface);
-  box-shadow: 0 8px 20px rgba(74, 43, 55, 0.18);
+  box-shadow: 0 8px 20px rgba(74, 46, 31, 0.18);
 }
 .moreMenu button {
   min-height: 40px;
@@ -871,7 +874,7 @@
   cursor: pointer;
 }
 .coverPick button[aria-checked="true"] {
-  border-color: var(--a-pink, #ff8fab);
+  border-color: var(--a-pink, #ff9a3d);
 }
 
 /* หน้าต่างถามในหลังร้าน */
@@ -891,4 +894,39 @@
 }
 .askActions > * {
   flex: 1 1 120px;
+}
+
+/* ---------- ธีมแมวส้ม: หัวข้อฟอนต์เดียวกับแอปลูกค้า · ปุ่มเงาแบบสติ๊กเกอร์ ---------- */
+.h1,
+.h2 {
+  font-family: var(--font-booth-head), var(--font-ui), sans-serif;
+  font-weight: 500;
+}
+.btn {
+  box-shadow: 0 2px 0 var(--a-ink);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.primary {
+  box-shadow: 0 3px 0 var(--a-ink);
+}
+.item,
+.stat {
+  border-width: 2px;
+}
+.card,
+.dialog {
+  box-shadow: 0 4px 0 var(--a-ink);
+}
+.cardMascot {
+  align-self: center;
+  margin-bottom: -6px;
+}
+@media (max-width: 560px) {
+  /* ฟอนต์หัวข้อธีมแมวกว้างกว่า: ย่อหัวหน้าให้ไม่ถูกตัด */
+  .header .h1 {
+    font-size: 17px;
+  }
 }

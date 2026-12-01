@@ -180,7 +180,9 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
   return (
     <div className={s.page}>
       <header className={s.header}>
-        <h1 className={s.h1}>Session ลูกค้า</h1>
+        <h1 className={s.h1}>
+          Session<span className={s.wideOnly}> ลูกค้า</span>
+        </h1>
         <span className={s.grow} />
         <Link className={s.linkBtn} href="/">
           <span className={s.wideOnly}>ไปหน้าพิมพ์ </span>NextCut
