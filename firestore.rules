@@ -154,13 +154,14 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
-    // ค่าตั้งของคลังที่ลูกค้าอ่านได้ (แบบจัดรูปที่ปิดไว้ + ลำดับแท็บหมวดสติ๊กเกอร์)
+    // ค่าตั้งของคลังที่ลูกค้าอ่านได้ (แบบจัดรูปที่ปิดไว้ + ลำดับแท็บหมวดสติ๊กเกอร์ + ฟอนต์ที่ปิดไว้)
     match /publicConfig/library {
       allow get: if true;
       allow write: if isStaff()
-        && request.resource.data.keys().hasOnly(['disabledLayouts', 'categoryOrder'])
+        && request.resource.data.keys().hasOnly(['disabledLayouts', 'categoryOrder', 'disabledFonts'])
         && (!('disabledLayouts' in request.resource.data) || (request.resource.data.disabledLayouts is list && request.resource.data.disabledLayouts.size() <= 40))
-        && (!('categoryOrder' in request.resource.data) || (request.resource.data.categoryOrder is list && request.resource.data.categoryOrder.size() <= 60));
+        && (!('categoryOrder' in request.resource.data) || (request.resource.data.categoryOrder is list && request.resource.data.categoryOrder.size() <= 60))
+        && (!('disabledFonts' in request.resource.data) || (request.resource.data.disabledFonts is list && request.resource.data.disabledFonts.size() <= 40));
     }
 
     match /presets/{id} {

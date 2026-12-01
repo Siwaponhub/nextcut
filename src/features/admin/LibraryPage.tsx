@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FONTS, GROUP_NAME } from "@/features/booth/model/fonts";
 import { LAYOUTS } from "@/features/booth/model/layouts";
 import {
   deleteAsset,
   deleteAssets,
   describeError,
   setCategoryOrder,
+  setDisabledFonts,
   setDisabledLayouts,
   subscribeLibrary,
   subscribeLibrarySettings,
@@ -17,7 +19,7 @@ import { EMPTY_SETTINGS, sortCategories, type AssetType, type LibraryAsset, type
 import { ImportPanel } from "./ImportPanel";
 import s from "./admin.module.css";
 
-type Tab = AssetType | "layouts";
+type Tab = AssetType | "layouts" | "fonts";
 
 /**
  * คลังของตกแต่งของร้าน: สติ๊กเกอร์ / พื้นหลัง (นำเข้า จัดหมวด เปิด-ปิด แนะนำ) และแบบจัดรูปที่เปิดให้ลูกค้า
@@ -87,6 +89,7 @@ export function LibraryPage() {
             ["sticker", "สติ๊กเกอร์"],
             ["background", "พื้นหลัง / กระดาษลาย"],
             ["layouts", "แบบจัดรูป"],
+            ["fonts", "ฟอนต์"],
           ] as [Tab, string][]
         ).map(([id, name]) => (
           <button
@@ -103,7 +106,7 @@ export function LibraryPage() {
             }}
           >
             {name}
-            {id !== "layouts" && assets ? ` ${assets.filter((a) => a.type === id).length}` : ""}
+            {(id === "sticker" || id === "background") && assets ? ` ${assets.filter((a) => a.type === id).length}` : ""}
           </button>
         ))}
       </div>
@@ -114,7 +117,33 @@ export function LibraryPage() {
         </p>
       )}
 
-      {tab === "layouts" ? (
+      {tab === "fonts" ? (
+        <section className={s.card} style={{ width: "100%", maxWidth: "none" }}>
+          <p className={s.muted}>ติ๊กออกเพื่อซ่อนฟอนต์จากแผ่นพิมพ์ข้อความของลูกค้า · ข้อความที่ใช้ฟอนต์นั้นอยู่แล้วยังแสดงเหมือนเดิม</p>
+          <ul className={s.layoutList}>
+            {FONTS.map((f) => {
+              const on = !settings.disabledFonts.includes(f.id);
+              const last = on && FONTS.filter((x) => !settings.disabledFonts.includes(x.id)).length === 1;
+              return (
+                <li key={f.id}>
+                  <label className={s.fieldInline}>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={last}
+                      onChange={() => act(() => setDisabledFonts(on ? [...settings.disabledFonts, f.id] : settings.disabledFonts.filter((x) => x !== f.id)))}
+                    />
+                    <b style={{ fontFamily: `var(${f.cssVar})`, fontWeight: f.weight, fontSize: 20 }}>สวัสดี Hello 2026 ♡</b>
+                    <span className={s.muted}>
+                      {f.name} · {GROUP_NAME[f.group]}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : tab === "layouts" ? (
         <section className={s.card} style={{ width: "100%", maxWidth: "none" }}>
           <p className={s.muted}>ติ๊กออกเพื่อซ่อนแบบนั้นจากหน้าเลือกแบบของลูกค้า</p>
           <ul className={s.layoutList}>
