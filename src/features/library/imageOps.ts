@@ -80,46 +80,55 @@ export function fitBackground(img: Rgba): BackgroundModel {
   const med = edgeColor(img);
   const dist2 = (a: readonly number[], b: readonly number[]) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 
-  type Plane = [number, number, number][]; // ต่อช่องสี: [a, b, c]
-  const flat = (): Plane => [0, 1, 2].map((k) => [med[k], 0, 0] as [number, number, number]);
-  const fit = (use: typeof pts): Plane => {
-    if (use.length < 8) return flat();
-    let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
-    const sv = [0, 0, 0], sxv = [0, 0, 0], syv = [0, 0, 0];
-    for (const p of use) {
-      n++;
-      sx += p.x;
-      sy += p.y;
-      sxx += p.x * p.x;
-      syy += p.y * p.y;
-      sxy += p.x * p.y;
-      for (let k = 0; k < 3; k++) {
-        sv[k] += p.c[k];
-        sxv[k] += p.x * p.c[k];
-        syv[k] += p.y * p.c[k];
+  // ผิวสีพื้นแบบโค้ง (ต่อช่องสี): a + b·x + c·y + d·x² + e·y² + f·xy · ตามพื้นไล่สี/ขอบมืดแบบวงกลม (vignette) ได้
+  type Surface = number[][];
+  const terms = (x: number, y: number) => [1, x, y, x * x, y * y, x * y];
+  const flat = (): Surface => [0, 1, 2].map((k) => [med[k], 0, 0, 0, 0, 0]);
+  /** แก้ A·c = b (กำจัดแบบเกาส์) · เอกฐาน = null */
+  const solve = (A: number[][], b: number[]): number[] | null => {
+    const m = A.length;
+    const M = A.map((row, r) => [...row, b[r]]);
+    for (let c = 0; c < m; c++) {
+      let piv = c;
+      for (let r = c + 1; r < m; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+      if (Math.abs(M[piv][c]) < 1e-9) return null;
+      [M[c], M[piv]] = [M[piv], M[c]];
+      for (let r = 0; r < m; r++) {
+        if (r === c) continue;
+        const f = M[r][c] / M[c][c];
+        for (let k = c; k <= m; k++) M[r][k] -= f * M[c][k];
       }
     }
-    // แก้สมการ 3×3 ด้วยกฎของคราเมอร์
-    const det3 = (m: number[]) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
-    const A = [n, sx, sy, sx, sxx, sxy, sy, sxy, syy];
-    const D = det3(A);
-    if (Math.abs(D) < 1e-9) return flat();
-    return [0, 1, 2].map((k) => {
-      const r = [sv[k], sxv[k], syv[k]];
-      const col = (j: number) => {
-        const m = A.slice();
-        m[j] = r[0];
-        m[3 + j] = r[1];
-        m[6 + j] = r[2];
-        return det3(m) / D;
-      };
-      return [col(0), col(1), col(2)] as [number, number, number];
-    });
+    return M.map((row, r) => row[m] / row[r]);
   };
-  const at = (pl: Plane, x: number, y: number): [number, number, number] => [0, 1, 2].map((k) => pl[k][0] + pl[k][1] * x + pl[k][2] * y) as [number, number, number];
+  const fit = (use: typeof pts, nTerms: number): Surface => {
+    if (use.length < nTerms * 4) return flat();
+    const A = Array.from({ length: nTerms }, () => new Array(nTerms).fill(0));
+    const B = [0, 1, 2].map(() => new Array(nTerms).fill(0));
+    for (const p of use) {
+      const t = terms(p.x, p.y).slice(0, nTerms);
+      for (let r = 0; r < nTerms; r++) {
+        for (let c = 0; c < nTerms; c++) A[r][c] += t[r] * t[c];
+        for (let k = 0; k < 3; k++) B[k][r] += t[r] * p.c[k];
+      }
+    }
+    const out: Surface = [];
+    for (let k = 0; k < 3; k++) {
+      const sol = solve(A, B[k]);
+      if (!sol) return flat();
+      out.push([...sol, ...new Array(6 - nTerms).fill(0)]);
+    }
+    return out;
+  };
+  const at = (pl: Surface, x: number, y: number): [number, number, number] => {
+    const t = terms(x, y);
+    return [0, 1, 2].map((k) => pl[k].reduce((a, v, i) => a + v * t[i], 0)) as [number, number, number];
+  };
 
-  let plane = fit(pts.filter((p) => dist2(p.c, med) <= 48 * 48 * 3));
-  plane = fit(pts.filter((p) => dist2(p.c, at(plane, p.x, p.y)) <= 24 * 24 * 3));
+  // รอบแรกระนาบ (ทนต่อชิ้นที่แตะขอบ) · รอบสองผิวโค้งจากจุดที่ใกล้ระนาบ
+  let plane = fit(pts.filter((p) => dist2(p.c, med) <= 48 * 48 * 3), 3);
+  plane = fit(pts.filter((p) => dist2(p.c, at(plane, p.x, p.y)) <= 24 * 24 * 3), 6);
+  plane = fit(pts.filter((p) => dist2(p.c, at(plane, p.x, p.y)) <= 16 * 16 * 3), 6);
   const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
   const sx = 1 / Math.max(1, w - 1);
   const sy = 1 / Math.max(1, h - 1);
@@ -174,9 +183,28 @@ export function floodFillBackground(img: Rgba, tolerance = 32, opts: FloodOption
     if (dr * dr + dg * dg + db * db <= tol2) return true;
     return !!opts.shadows && isShadow([data[i], data[i + 1], data[i + 2]], bgc, tolerance);
   };
+  // พื้นที่สว่าง/มืดไม่เท่ากันมาก (แสงกลางภาพ · ขอบมืด) ที่ผิวโค้งตามไม่ทัน: ลามต่อได้ถ้าสีเปลี่ยนจากพิกเซลข้าง ๆ
+  // ทีละนิด (พื้นไล่สีเนียน) และยังไม่ห่างสีพื้นเกิน 2.5 เท่า · ขอบชิ้นเปลี่ยนสีกระทันหันจึงเป็นกำแพง
+  const step2 = Math.max(1.5, tolerance * 0.1) ** 2 * 3;
+  const far2 = (tolerance * 2) ** 2 * 3;
+  const smoothFrom = (p: number, q: number) => {
+    const i = p * 4;
+    const j = q * 4;
+    if (data[j + 3] < 16) return true;
+    const dr = data[i] - data[j];
+    const dg = data[i + 1] - data[j + 1];
+    const db = data[i + 2] - data[j + 2];
+    if (dr * dr + dg * dg + db * db > step2) return false;
+    const x = q % w;
+    const c = model(x, (q - x) / w);
+    const er = data[j] - c[0];
+    const eg = data[j + 1] - c[1];
+    const eb = data[j + 2] - c[2];
+    return er * er + eg * eg + eb * eb <= far2;
+  };
   const stack: number[] = [];
-  const seed = (p: number) => {
-    if (keep[p] && near(p)) {
+  const seed = (p: number, from = -1) => {
+    if (keep[p] && (near(p) || (from >= 0 && smoothFrom(from, p)))) {
       keep[p] = 0;
       stack.push(p);
     }
@@ -193,10 +221,10 @@ export function floodFillBackground(img: Rgba, tolerance = 32, opts: FloodOption
     const p = stack.pop()!;
     const x = p % w;
     const y = (p - x) / w;
-    if (x > 0) seed(p - 1);
-    if (x < w - 1) seed(p + 1);
-    if (y > 0) seed(p - w);
-    if (y < h - 1) seed(p + w);
+    if (x > 0) seed(p - 1, p);
+    if (x < w - 1) seed(p + 1, p);
+    if (y > 0) seed(p - w, p);
+    if (y < h - 1) seed(p + w, p);
   }
   return keep;
 }
@@ -625,9 +653,9 @@ export function autoTolerance(img: Rgba): number {
   }
   if (!d.length) return 32;
   d.sort((a, b) => a - b);
-  // ตัดจุดที่เป็นชิ้นแตะขอบ (ค่ามากผิดปกติ) ออกก่อน: ใช้เปอร์เซ็นไทล์ 90 ของครึ่งล่าง ~ เปอร์เซ็นไทล์ 45 ของทั้งหมดก็พอ
-  const p90 = d[Math.floor(d.length * 0.9)];
-  return Math.max(6, Math.min(32, Math.round(p90 * 3 + 6)));
+  // ชิ้นที่แตะขอบภาพ (เช่น ลายหยดเงินมุมบน) ทำให้ค่าสูงผิดปกติ: ใช้เปอร์เซ็นไทล์ 40 (พื้นจริงกินขอบส่วนใหญ่)
+  const p = d[Math.floor(d.length * 0.4)];
+  return Math.max(6, Math.min(32, Math.round(p * 3 + 6)));
 }
 
 /** ป้ายชิ้นของแต่ละพิกเซล + กรอบ (ผลของ segmentPieces) */
@@ -720,6 +748,7 @@ export function segmentPieces(mask: Uint8Array, w: number, h: number, opts: { mi
       return;
     }
     // แบ่ง: ลามจากแกนแต่ละก้อนพร้อมกัน (BFS หลายจุดเริ่ม) ภายในพิกเซลของชิ้นเดิม
+    const start = next;
     const ids = big.map(() => next++);
     pieceOf.set(i, ids);
     const queue: number[] = [];
@@ -739,6 +768,30 @@ export function segmentPieces(mask: Uint8Array, w: number, h: number, opts: { mi
           queue.push(q);
         }
       }
+    }
+    // ตรวจว่าเป็นคอคอดจริง: รอยต่อระหว่างส่วนต้องสั้นเมื่อเทียบกับขนาดส่วน (ลูกปัดชิดกัน = แตะนิดเดียว)
+    // รอยต่อยาว (แผ่นซีดีถูกเงาสะท้อนแบ่งเป็นแฉก · ดาวเสาร์กับวงแหวน) = ชิ้นเดียวกัน ไม่แบ่ง
+    const partArea = ids.map(() => 0);
+    const contact = new Map<string, number>();
+    for (const p of queue) {
+      const a = final[p] - start;
+      partArea[a]++;
+      const x = p % w;
+      for (const q of [x < w - 1 ? p + 1 : -1, p + w]) {
+        if (q < 0 || q >= n || base.lab[q] !== i) continue;
+        const b = final[q] - start;
+        if (b === a || b < 0) continue;
+        const k = a < b ? `${a}:${b}` : `${b}:${a}`;
+        contact.set(k, (contact.get(k) ?? 0) + 1);
+      }
+    }
+    const tooLong = [...contact.entries()].some(([k, c]) => {
+      const [a, b] = k.split(":").map(Number);
+      return c > 0.25 * Math.sqrt(Math.min(partArea[a], partArea[b]));
+    });
+    if (tooLong) {
+      for (const p of queue) final[p] = start;
+      pieceOf.set(i, [start]);
     }
   });
   // ชิ้นที่ไม่ถูกแบ่ง + เศษที่ผูกกับชิ้นหลัก
