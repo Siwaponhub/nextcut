@@ -63,7 +63,10 @@ export function SlotPanel({
   onPick,
   onRemove,
   onDone,
+  top,
 }: {
+  /** แถวเหนือแพด (เช่นปุ่มเลือก กรอบ/รูป n ของกรอบรูป) */
+  top?: React.ReactNode;
   slot: PhotoSlot;
   name: string;
   photos: PhotoMap;
@@ -138,6 +141,8 @@ export function SlotPanel({
         <span className={s.title}>รูป{name}</span>
         {img && <span className={s.readoutInline}>ซูม {Math.round(slot.fit.zoom * 100)}%</span>}
       </div>
+
+      {top}
 
       {img ? (
         <div

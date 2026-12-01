@@ -51,7 +51,10 @@ export function ItemPanel({
   onAction,
   onAddPhotos,
   strip,
+  targets,
 }: {
+  /** กรอบรูป: ปุ่มเลือก กรอบ/รูป n ว่าแพดคุมอะไร */
+  targets?: React.ReactNode;
   /** แถบรูปย่อทุกชิ้น (สลับชิ้น) แสดงเหนือแพด */
   strip?: React.ReactNode;
   item: Item;
@@ -133,6 +136,7 @@ export function ItemPanel({
       </div>
 
       {strip}
+      {targets}
 
       <div
         className={s.pad}

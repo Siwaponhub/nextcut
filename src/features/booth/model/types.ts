@@ -43,6 +43,8 @@ export interface StickerItem extends ItemBase {
 export interface FrameItem extends ItemBase {
   kind: "polaroid" | "strip";
   photos: (string | null)[];
+  /** การเลื่อน/ซูมรูปในแต่ละช่อง (ไม่มี = กลางช่อง เต็มช่อง · บอร์ดเก่าไม่มีช่องนี้) */
+  fits?: (PhotoFit | null)[];
   color: string;
 }
 

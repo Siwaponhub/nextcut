@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LAYOUTS, paperInches, UNITS_PER_INCH, type RectIn } from "./layouts";
-import type { Board } from "./types";
+import type { Board, FrameItem } from "./types";
 import {
   applyTransform,
   boardSize,
@@ -9,7 +9,11 @@ import {
   createItem,
   crossesCut,
   duplicateItem,
+  DEFAULT_FIT,
   fillFrame,
+  frameFit,
+  setFrameFit,
+  setFramePhoto,
   fillPhotos,
   frameCells,
   hitSlot,
@@ -215,5 +219,45 @@ describe("toggleOrientation", () => {
   it("แบบที่มีช่องตายตัวไม่สลับแนว", () => {
     const b = createBoard("grid-2x2");
     expect(toggleOrientation(b)).toBe(b);
+  });
+});
+
+describe("รูปในกรอบ: เลื่อน/ซูมทีละช่อง", () => {
+  const withStrip = () => {
+    const b = createBoard("collage");
+    const strip = b.items.find((it) => it.kind === "strip")!;
+    return { b, id: strip.id };
+  };
+  const frame = (b: ReturnType<typeof createBoard>, id: string) => b.items.find((it) => it.id === id) as FrameItem;
+
+  it("บอร์ดเก่าไม่มี fits = กลางช่อง เต็มช่อง", () => {
+    const { b, id } = withStrip();
+    expect(frameFit(frame(b, id), 2)).toEqual(DEFAULT_FIT);
+  });
+
+  it("ปรับช่องเดียว ช่องอื่นไม่เปลี่ยน · เปลี่ยนรูปช่องนั้นแล้วรีเซ็ต", () => {
+    const { b, id } = withStrip();
+    let x = setFramePhoto(b, id, 1, "p1");
+    x = setFrameFit(x, id, 1, { panX: 0.2, panY: -0.1, zoom: 1.5 });
+    expect(frameFit(frame(x, id), 1)).toEqual({ panX: 0.2, panY: -0.1, zoom: 1.5 });
+    expect(frameFit(frame(x, id), 0)).toEqual(DEFAULT_FIT);
+    x = setFramePhoto(x, id, 1, "p2");
+    expect(frame(x, id).photos[1]).toBe("p2");
+    expect(frameFit(frame(x, id), 1)).toEqual(DEFAULT_FIT);
+  });
+
+  it("ช่องนอกช่วงไม่ทำอะไร", () => {
+    const { b, id } = withStrip();
+    expect(setFramePhoto(b, id, 9, "p")).toEqual(b);
+  });
+
+  it("เติมรูปทั้งกรอบ: ช่องที่ได้รูปใหม่รีเซ็ต ช่องเดิมคงการปรับไว้", () => {
+    const { b, id } = withStrip();
+    let x = setFramePhoto(b, id, 0, "a");
+    x = setFrameFit(x, id, 0, { panX: 0.1, panY: 0, zoom: 2 });
+    x = fillFrame(x, id, ["b", "c"]);
+    expect(frame(x, id).photos.slice(0, 3)).toEqual(["a", "b", "c"]);
+    expect(frameFit(frame(x, id), 0).zoom).toBe(2);
+    expect(frameFit(frame(x, id), 1)).toEqual(DEFAULT_FIT);
   });
 });

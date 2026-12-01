@@ -1,5 +1,13 @@
 import { getLayout, paperInches, UNITS_PER_INCH, type LayoutDef } from "./layouts";
-import type { Board, CutLine, FrameItem, Item, ItemKind, Orientation, PhotoSlot, Point, Size, Transform } from "./types";
+import type { Board, CutLine, FrameItem, Item, ItemKind, Orientation, PhotoFit, PhotoSlot, Point, Size, Transform } from "./types";
+
+export const DEFAULT_FIT: PhotoFit = { panX: 0, panY: 0, zoom: 1 };
+
+/** ชิ้นที่เป็นกรอบรูป (มีช่องใส่รูป) */
+export const isFrame = (it: Item): it is FrameItem => it.kind === "polaroid" || it.kind === "strip";
+
+/** การเลื่อน/ซูมของรูปในช่องที่ i ของกรอบ */
+export const frameFit = (it: FrameItem, i: number): PhotoFit => it.fits?.[i] ?? DEFAULT_FIT;
 
 /** ส่งออก PNG ที่สเกลนี้ = 300 dpi (75 หน่วย/นิ้ว × 4) */
 export const EXPORT_SCALE = 4;
@@ -252,7 +260,7 @@ export function frameCells(it: { kind: "polaroid" | "strip"; w: number; h: numbe
 export function referencedPhotoIds(board: Board): string[] {
   const ids = [
     ...board.slots.map((s) => s.photoId),
-    ...board.items.flatMap((it) => (it.kind === "polaroid" || it.kind === "strip" ? it.photos : [])),
+    ...board.items.flatMap((it) => (isFrame(it) ? it.photos : [])),
   ].filter((x): x is string => !!x);
   return [...new Set(ids)];
 }
@@ -271,23 +279,50 @@ export function setSlotFit(board: Board, slotId: string, fit: PhotoSlot["fit"]):
   return { ...board, slots: board.slots.map((s) => (s.id === slotId ? { ...s, fit } : s)) };
 }
 
-/** ใส่รูปลงกรอบรูปที่ลากได้: เติมช่องว่างก่อน ถ้าเต็มแล้วแทนที่ตั้งแต่ช่องแรก */
+/** ใส่รูปลงกรอบรูปที่ลากได้: เติมช่องว่างก่อน ถ้าเต็มแล้วแทนที่ตั้งแต่ช่องแรก · ช่องที่ได้รูปใหม่รีเซ็ตการเลื่อน/ซูม */
 export function fillFrame(board: Board, itemId: string, photoIds: string[]): Board {
   return {
     ...board,
     items: board.items.map((it) => {
-      if (it.id !== itemId || (it.kind !== "polaroid" && it.kind !== "strip")) return it;
+      if (it.id !== itemId || !isFrame(it)) return it;
       const queue = [...photoIds];
       const hasEmpty = it.photos.some((p) => p === null);
-      const photos = it.photos.map((p) => ((hasEmpty ? p === null : true) && queue.length ? queue.shift()! : p));
-      return { ...it, photos };
+      const fits = it.photos.map((_, i) => it.fits?.[i] ?? null);
+      const photos = it.photos.map((p, i) => {
+        if (!((hasEmpty ? p === null : true) && queue.length)) return p;
+        fits[i] = null;
+        return queue.shift()!;
+      });
+      return { ...it, photos, fits };
     }),
   };
 }
 
+function patchFrame(board: Board, itemId: string, fn: (it: FrameItem) => FrameItem): Board {
+  return { ...board, items: board.items.map((it) => (it.id === itemId && isFrame(it) ? fn(it) : it)) };
+}
+
+/** ใส่/เปลี่ยน/เอารูปออกจากช่องที่ i ของกรอบ (รีเซ็ตการเลื่อน/ซูมของช่องนั้น) */
+export function setFramePhoto(board: Board, itemId: string, cell: number, photoId: string | null): Board {
+  return patchFrame(board, itemId, (it) => {
+    if (cell < 0 || cell >= it.photos.length) return it;
+    const photos = it.photos.map((p, i) => (i === cell ? photoId : p));
+    const fits = it.photos.map((_, i) => (i === cell ? null : it.fits?.[i] ?? null));
+    return { ...it, photos, fits };
+  });
+}
+
+/** เลื่อน/ซูมรูปในช่องที่ i ของกรอบ */
+export function setFrameFit(board: Board, itemId: string, cell: number, fit: PhotoFit): Board {
+  return patchFrame(board, itemId, (it) => {
+    if (cell < 0 || cell >= it.photos.length) return it;
+    return { ...it, fits: it.photos.map((_, i) => (i === cell ? fit : it.fits?.[i] ?? null)) };
+  });
+}
+
 /** จำนวนช่องรูปทั้งหมด (ช่องของแบบ + ช่องในกรอบรูปที่ลากได้) */
 export function photoCapacity(board: Board): number {
-  return board.slots.length + board.items.reduce((n, it) => n + (it.kind === "polaroid" || it.kind === "strip" ? it.photos.length : 0), 0);
+  return board.slots.length + board.items.reduce((n, it) => n + (isFrame(it) ? it.photos.length : 0), 0);
 }
 
 /**
@@ -297,9 +332,14 @@ export function fillPhotos(board: Board, photoIds: string[]): { board: Board; pl
   const queue = [...photoIds];
   const slots = board.slots.map((sl) => (sl.photoId === null && queue.length ? { ...sl, photoId: queue.shift()!, fit: { panX: 0, panY: 0, zoom: 1 } } : sl));
   const items = board.items.map((it) => {
-    if (it.kind !== "polaroid" && it.kind !== "strip") return it;
-    const photos = it.photos.map((p) => (p === null && queue.length ? queue.shift()! : p));
-    return { ...it, photos };
+    if (!isFrame(it)) return it;
+    const fits = it.photos.map((_, i) => it.fits?.[i] ?? null);
+    const photos = it.photos.map((p, i) => {
+      if (p !== null || !queue.length) return p;
+      fits[i] = null;
+      return queue.shift()!;
+    });
+    return { ...it, photos, fits };
   });
   return { board: { ...board, slots, items }, placed: photoIds.length - queue.length };
 }

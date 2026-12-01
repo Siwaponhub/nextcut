@@ -1,4 +1,4 @@
-import { boardSize, frameCells } from "../model/board";
+import { boardSize, frameCells, frameFit } from "../model/board";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
 import { getBackground, getSticker } from "./builtin";
@@ -148,7 +148,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, it: FrameItem, o: DrawOptions)
   ctx.fillStyle = it.color;
   ctx.fillRect(-it.w / 2, -it.h / 2, it.w, it.h);
   noShadow(ctx);
-  frameCells(it).forEach((c, i) => drawCell(ctx, c.x, c.y, c.w, c.h, it.photos[i] ?? null, { panX: 0, panY: 0, zoom: 1 }, o));
+  frameCells(it).forEach((c, i) => drawCell(ctx, c.x, c.y, c.w, c.h, it.photos[i] ?? null, frameFit(it, i), o));
 }
 
 function drawSticker(ctx: CanvasRenderingContext2D, it: Item & { kind: "sticker" }, o: DrawOptions) {

@@ -16,13 +16,18 @@ import {
   duplicateItem,
   fillFrame,
   fillPhotos,
+  frameCells,
+  frameFit,
   hitSlot,
   hitTest,
+  isFrame,
   itemNames,
   photoCapacity,
   referencedPhotoIds,
   removeItem,
   sendToBack,
+  setFrameFit,
+  setFramePhoto,
   setSlotFit,
   setSlotPhoto,
 } from "./model/board";
@@ -32,6 +37,7 @@ import type { Board, Point } from "./model/types";
 import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, savePhoto, type FlowStep } from "./persist/boardStorage";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
+import { FrameTargets } from "./ui/FrameTargets";
 import { ItemPanel, type ItemAction } from "./ui/ItemPanel";
 import { LayersPanel, ThumbStrip } from "./ui/LayersPanel";
 import { LayoutPicker } from "./ui/LayoutPicker";
@@ -87,6 +93,8 @@ export default function BoothApp() {
   const board = hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("none");
+  // กรอบรูปที่เลือก: แพดคุมทั้งกรอบ หรือรูปในช่องที่ cell
+  const [frameTarget, setFrameTarget] = useState<{ id: string; cell: number } | null>(null);
   const [preview, setPreview] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const [photos, setPhotos] = useState<PhotoMap>(() => new Map());
@@ -194,11 +202,15 @@ export default function BoothApp() {
     }
   };
 
-  const pickInto = async (target: { slotId: string } | { frameId: string } | null) => {
-    const ids = await pickAndLoad(!(target && "slotId" in target));
+  const pickInto = async (target: { slotId: string } | { frameId: string; cell?: number } | null) => {
+    const one = !!target && ("slotId" in target || target.cell !== undefined);
+    const ids = await pickAndLoad(!one);
     if (!ids.length) return;
     if (target && "slotId" in target) change((b) => setSlotPhoto(b, target.slotId, ids[0]));
-    else if (target && "frameId" in target) change((b) => fillFrame(b, target.frameId, ids));
+    else if (target && target.cell !== undefined) {
+      const cell = target.cell;
+      change((b) => setFramePhoto(b, target.frameId, cell, ids[0]));
+    } else if (target) change((b) => fillFrame(b, target.frameId, ids));
     else {
       const placed = fillPhotos(board, ids).placed;
       change((b) => fillPhotos(b, ids).board);
@@ -232,7 +244,7 @@ export default function BoothApp() {
   const selectionName = selected ? names.get(selected.id) ?? "" : selectedSlot ? `ช่อง ${slotIndex}` : "";
   const filled =
     board.slots.filter((sl) => sl.photoId).length +
-    board.items.reduce((n, it) => n + (it.kind === "polaroid" || it.kind === "strip" ? it.photos.filter(Boolean).length : 0), 0);
+    board.items.reduce((n, it) => n + (isFrame(it) ? it.photos.filter(Boolean).length : 0), 0);
   const capacity = photoCapacity(board);
 
   const select = (id: string | null) => {
@@ -413,6 +425,17 @@ export default function BoothApp() {
     />
   );
 
+  const frameCell = selected && frameTarget?.id === selected.id ? frameTarget.cell : null;
+  const frameTabs =
+    selected && isFrame(selected) ? (
+      <FrameTargets
+        frame={selected}
+        cell={frameCell}
+        onTarget={(cell) => setFrameTarget(cell === null ? null : { id: selected.id, cell })}
+        onPickEmpty={(cell) => void pickInto({ frameId: selected.id, cell })}
+      />
+    ) : null;
+
   // บนแท็บเล็ต ถ้าไม่ได้เลือกอะไรและไม่ได้เปิดแผงอื่น ให้ถาดเปิดค้างไว้ในแผงขวา
   const effectivePanel: Panel = panel === "none" && wide && !selected && !selectedSlot ? "tray" : panel;
 
@@ -443,6 +466,25 @@ export default function BoothApp() {
         onDone={() => select(null)}
       />
     );
+  } else if (selected && isFrame(selected) && frameCell !== null) {
+    // แพดคุมรูปในช่องของกรอบ: ใช้แผงเดียวกับช่องรูปของแบบ (ช่องเทียมขนาดเท่าช่องในกรอบ)
+    const c = frameCells(selected)[frameCell];
+    const cellSlot = { id: `${selected.id}#${frameCell}`, x: 0, y: 0, w: c.w, h: c.h, photoId: selected.photos[frameCell] ?? null, fit: frameFit(selected, frameCell) };
+    const fid = selected.id;
+    const cell = frameCell;
+    side = (
+      <SlotPanel
+        slot={cellSlot}
+        name={` ${cell + 1} ใน${names.get(fid) ?? "กรอบ"}`}
+        photos={photos}
+        top={frameTabs}
+        onFit={(fit) => live((b) => setFrameFit(b, fid, cell, fit))}
+        onGestureEnd={settle}
+        onPick={() => pickInto({ frameId: fid, cell })}
+        onRemove={() => change((b) => setFramePhoto(b, fid, cell, null))}
+        onDone={() => setFrameTarget(null)}
+      />
+    );
   } else if (selected) {
     side = (
       <>
@@ -459,7 +501,8 @@ export default function BoothApp() {
           onChange={(t) => live((b) => applyTransform(b, selected.id, t))}
           onGestureEnd={settle}
           onAction={onItemAction}
-          onAddPhotos={selected.kind === "polaroid" || selected.kind === "strip" ? () => pickInto({ frameId: selected.id }) : undefined}
+          onAddPhotos={isFrame(selected) ? () => pickInto({ frameId: selected.id }) : undefined}
+          targets={frameTabs}
         />
       </>
     );
