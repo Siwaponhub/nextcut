@@ -91,7 +91,11 @@ export function Tray({
         <span className={s.title}>ของแต่ง</span>
         {linkAll !== undefined && (
           <button type="button" className={s.chip} aria-pressed={linkAll} onClick={onLinkAll} title="ของที่ใส่ คัดลอกไปทุกใบที่ตัดแบ่ง และขยับตามกัน">
-            {linkAll ? "⧉ ใส่ทุกใบ" : "ใส่ใบเดียว"}
+            <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true" className={s.miniBoard}>
+              <rect x="1" y="1" width="9" height="14" rx="2" className={s.miniOn} style={{ strokeWidth: 1.5 }} />
+              <rect x="12" y="1" width="9" height="14" rx="2" className={linkAll ? s.miniOn : s.miniOff} style={{ strokeWidth: 1.5 }} />
+            </svg>
+            {linkAll ? "ใส่ทุกใบ" : "ใส่ใบเดียว"}
           </button>
         )}
         {onClose && (

@@ -55,17 +55,76 @@ function mapPoint(a: Piece, b: Piece, x: number, y: number) {
 
 /** ใส่ชิ้นใหม่: ถ้าสวิตช์เปิด ได้สำเนาผูกกันครบทุกใบ (ชิ้นที่ใส่อยู่ท้ายสุด = ตัวที่ถูกเลือก) */
 export function addLinked(board: Board, item: Item): { board: Board; id: string } {
-  if (!linkingOn(board)) return { board: { ...board, items: [...board.items, item] }, id: item.id };
   const pieces = boardPieces(board);
+  if (!linkingOn(board)) {
+    const it = pieces.length > 1 ? ({ ...item, home: pieceAt(pieces, item.x, item.y) } as Item) : item;
+    return { board: { ...board, items: [...board.items, it] }, id: item.id };
+  }
   const home = pieceAt(pieces, item.x, item.y);
+  const { others, self } = spread(pieces, item, home);
+  return { board: { ...board, items: [...board.items, ...others, self] }, id: item.id };
+}
+
+/** สำเนาของชิ้นนี้ในทุกใบ (ตำแหน่งเดียวกันเทียบกับมุมของใบ) · self = ชิ้นเดิมที่ผูกแล้ว */
+function spread(pieces: Piece[], item: Item, home: number): { self: Item; others: Item[] } {
   const group = uid("lk_");
-  const copies = pieces.map((p, k) => {
-    if (k === home) return { ...item, link: { group, piece: k } } as Item;
+  const base = { ...item, home: undefined } as Item;
+  const self = { ...base, link: { group, piece: home } } as Item;
+  const others = pieces.flatMap((p, k) => {
+    if (k === home) return [];
     const pt = mapPoint(pieces[home], p, item.x, item.y);
-    return { ...item, id: uid("it_"), x: pt.x, y: pt.y, link: { group, piece: k } } as Item;
+    return [{ ...base, id: uid("it_"), x: pt.x, y: pt.y, link: { group, piece: k } } as Item];
   });
-  const others = copies.filter((_, k) => k !== home);
-  return { board: { ...board, items: [...board.items, ...others, copies[home]] }, id: item.id };
+  return { self, others };
+}
+
+/** ใบประจำตัวของชิ้น · null = แบบนี้ไม่ตัดแบ่ง */
+export function homeIndex(pieces: Piece[], it: Pick<Item, "x" | "y" | "link" | "home">): number | null {
+  if (pieces.length < 2) return null;
+  if (it.link && pieces[it.link.piece]) return it.link.piece;
+  if (it.home !== undefined && pieces[it.home]) return it.home;
+  return pieceAt(pieces, it.x, it.y);
+}
+
+/** ใบที่ชิ้นนี้ (และสำเนา) อยู่ */
+export function piecesOf(board: Board, id: string): Set<number> {
+  const pieces = boardPieces(board);
+  return new Set(groupOf(board, id).flatMap((m) => {
+    const k = homeIndex(pieces, m);
+    return k === null ? [] : [k];
+  }));
+}
+
+/**
+ * ผังใบ: "all" = มีทุกใบ ขยับตามกัน · k = เหลือใบ k ใบเดียว (สำเนาใบอื่นถูกลบ · ไม่มีในใบ k = ย้ายไปตำแหน่งเดียวกัน)
+ * คืน id ของชิ้นที่ควรเลือกต่อ
+ */
+export function setPieces(board: Board, id: string, target: "all" | number): { board: Board; id: string } {
+  const pieces = boardPieces(board);
+  const it = board.items.find((x) => x.id === id);
+  if (!it || pieces.length < 2) return { board, id };
+  const members = groupOf(board, id);
+  const memberIds = new Set(members.map((m) => m.id));
+  const from = homeIndex(pieces, it)!;
+  if (target === "all") {
+    if (members.length === pieces.length) return { board, id };
+    const { self, others } = spread(pieces, it, from);
+    const at = board.items.findIndex((x) => x.id === id);
+    const kept = board.items.filter((x) => !memberIds.has(x.id) || x.id === id).map((x) => (x.id === id ? self : x));
+    const pos = kept.findIndex((x) => x.id === id);
+    kept.splice(pos, 0, ...others);
+    void at;
+    return { board: { ...board, items: kept }, id };
+  }
+  const k = target;
+  if (!pieces[k]) return { board, id };
+  const keep = members.find((m) => homeIndex(pieces, m) === k);
+  const base = keep ?? it;
+  const kFrom = homeIndex(pieces, base)!;
+  const pt = kFrom === k ? { x: base.x, y: base.y } : mapPoint(pieces[kFrom], pieces[k], base.x, base.y);
+  const next = { ...base, x: pt.x, y: pt.y, link: undefined, home: k } as Item;
+  const items = board.items.filter((x) => !memberIds.has(x.id) || x.id === base.id).map((x) => (x.id === base.id ? next : x));
+  return { board: { ...board, items }, id: base.id };
 }
 
 /** สมาชิกในกลุ่มเดียวกับชิ้นนี้ (รวมตัวเอง) · ไม่ผูก = ตัวเองชิ้นเดียว */
@@ -100,7 +159,7 @@ export function sameGroup(items: Item[], a: string | null, b: string): boolean {
 }
 
 /** ค่าที่ไม่คัดลอกข้ามใบ */
-const OWN_KEYS = new Set(["id", "x", "y", "link", "photos", "fits"]);
+const OWN_KEYS = new Set(["id", "x", "y", "link", "home", "photos", "fits"]);
 
 /** หลังแก้ชิ้น id: ทำให้สำเนาทุกใบเหมือนกัน (ตำแหน่งเทียบกับใบของตัวเอง) */
 export function syncLinked(board: Board, id: string): Board {
@@ -154,19 +213,14 @@ export function duplicateLinked(board: Board, id: string): { board: Board; newId
   return { board: b, newId };
 }
 
-/** แยกชิ้นนี้ออกจากกลุ่ม (ถ้าเหลือชิ้นเดียวในกลุ่ม ชิ้นนั้นก็ไม่ผูกแล้ว) */
-export function unlinkItem(board: Board, id: string): Board {
-  const it = board.items.find((x) => x.id === id);
-  if (!it?.link) return board;
-  const group = it.link.group;
-  let items = board.items.map((x) => (x.id === id ? ({ ...x, link: undefined } as Item) : x));
-  const rest = items.filter((x) => x.link?.group === group);
-  if (rest.length === 1) items = items.map((x) => (x.id === rest[0].id ? ({ ...x, link: undefined } as Item) : x));
-  return { ...board, items };
-}
-
 /** ตำแหน่ง/ขนาด/มุมผ่าน applyTransform (จำกัดขอบบอร์ด) แล้วซิงก์กลุ่ม */
 export function transformLinked(board: Board, id: string, t: Parameters<typeof applyTransform>[2]): Board {
+  // ชิ้นเก่าที่ยังไม่มีใบประจำตัว: ตรึงใบตามตำแหน่งก่อนขยับครั้งแรก
+  const it = board.items.find((x) => x.id === id);
+  if (it && !it.link && it.home === undefined) {
+    const pieces = boardPieces(board);
+    if (pieces.length > 1) board = { ...board, items: board.items.map((x) => (x.id === id ? ({ ...x, home: pieceAt(pieces, x.x, x.y) } as Item) : x)) };
+  }
   return syncLinked(applyTransform(board, id, t), id);
 }
 
@@ -174,8 +228,9 @@ export function transformLinked(board: Board, id: string, t: Parameters<typeof a
  * ใบที่ชิ้นนี้อยู่ (ตามจุดกึ่งกลาง) สำหรับตัดขอบ · ส่วนที่เลยเส้นตัดไม่แสดง ไม่ข้ามไปอีกใบ
  * null = แบบนี้ไม่ได้ตัดแบ่ง (Scrapbook / แบบใบเดียว) ไม่ต้องตัดขอบ
  */
-export function clipPiece(pieces: Piece[], it: Pick<Item, "x" | "y">): Piece | null {
-  return pieces.length < 2 ? null : pieces[pieceAt(pieces, it.x, it.y)];
+export function clipPiece(pieces: Piece[], it: Pick<Item, "x" | "y" | "link" | "home">): Piece | null {
+  const k = homeIndex(pieces, it);
+  return k === null ? null : pieces[k];
 }
 
 /** แตะเลือกชิ้น: นับเฉพาะส่วนที่มองเห็น (ส่วนที่ถูกตัดขอบไปแล้วแตะไม่โดน) */

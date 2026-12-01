@@ -51,16 +51,17 @@ export function ItemPanel({
   onAction,
   onAddPhotos,
   onEditText,
-  onUnlink,
+  pieceMap,
   linkedCount = 0,
   strip,
   targets,
 }: {
   /** ข้อความ/ป้าย/ลูกปัด: ปุ่ม "แก้ข้อความ" */
   onEditText?: () => void;
-  /** แบบตัดแบ่ง: ชิ้นนี้ผูกกับสำเนาในใบอื่นกี่ชิ้น (รวมตัวเอง) · ปุ่ม "แยกชิ้นนี้" */
+  /** แบบตัดแบ่ง: ชิ้นนี้ผูกกับสำเนาในใบอื่นกี่ชิ้น (รวมตัวเอง) */
   linkedCount?: number;
-  onUnlink?: () => void;
+  /** แบบตัดแบ่ง: ผังใบ (อยู่ที่ใบไหน) */
+  pieceMap?: React.ReactNode;
   /** กรอบรูป: ปุ่มเลือก กรอบ/รูป n ว่าแพดคุมอะไร */
   targets?: React.ReactNode;
   /** แถบรูปย่อทุกชิ้น (สลับชิ้น) แสดงเหนือแพด */
@@ -138,11 +139,6 @@ export function ItemPanel({
           ปรับ{name}
           {linkedCount > 1 && <span className={s.linkBadge}> ×{linkedCount}</span>}
         </span>
-        {onUnlink && (
-          <button type="button" className={s.chip} onClick={onUnlink} title="แยกชิ้นนี้ออกจากสำเนาในใบอื่น">
-            แยก
-          </button>
-        )}
         <button type="button" className={s.chip} aria-pressed={fine} onClick={() => setFine(true)}>
           ละเอียด
         </button>
@@ -150,6 +146,7 @@ export function ItemPanel({
           เร็ว
         </button>
       </div>
+      {pieceMap}
 
       {strip}
       {targets}

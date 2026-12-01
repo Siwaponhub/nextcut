@@ -587,3 +587,58 @@
 .trayFull .tabAa {
   font-size: 22px;
 }
+
+/* ผังใบ (แบบตัดแบ่ง) */
+.pieceMap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 0 0 auto;
+}
+.pieceLabel {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--b-ink-2);
+}
+.pieceBtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px 0 6px;
+  border-radius: 12px;
+  border: 2px solid var(--b-line);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pieceBtn[aria-pressed="true"] {
+  border: 3px solid var(--b-ink);
+  background: var(--b-pink-bg, #fff1f4);
+  font-weight: 600;
+}
+.pieceBtn:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 2px;
+}
+.miniBoard {
+  flex: 0 0 auto;
+  display: block;
+}
+.miniOn {
+  fill: var(--b-pink);
+  stroke: var(--b-ink);
+  stroke-width: 6px;
+}
+.miniOff {
+  fill: var(--b-surface);
+  stroke: var(--b-ink);
+  stroke-width: 6px;
+  opacity: 0.5;
+}

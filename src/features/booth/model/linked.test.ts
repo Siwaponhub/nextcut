@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createBoard, createItem, patchItem } from "./board";
-import { addLinked, boardPieces, canLink, clipPiece, hitVisible, duplicateLinked, groupOf, pieceAt, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./linked";
+import { addLinked, boardPieces, canLink, clipPiece, hitVisible, duplicateLinked, groupOf, pieceAt, removeLinked, reorderLinked, syncLinked, setPieces, piecesOf, transformLinked } from "./linked";
 import type { Board, FrameItem } from "./types";
 
 const strips = () => createBoard("strips-2x4"); // ตัดแนวตั้งกลาง → 2 ใบ
@@ -78,11 +78,26 @@ describe("แต่งเหมือนกันทุกใบ", () => {
     expect(groupOf(d.board, d.newId!)).toHaveLength(2);
     expect(groupOf(d.board, d.newId!)[0].link!.group).not.toBe(groupOf(d.board, r.id)[0].link!.group);
   });
-  it("แยกชิ้นนี้: ชิ้นที่เหลือคนเดียวก็หลุดกลุ่ม", () => {
+  it("ผังใบ: เลือกใบเดียว = สำเนาใบอื่นหาย · ทุกใบ = สร้างสำเนากลับ · ย้ายใบ = ตำแหน่งเดียวกัน", () => {
     const b0 = strips();
     const r = addLinked(b0, sticker(b0, 40, 60));
-    const b = unlinkItem(r.board, r.id);
-    expect(b.items.filter((x) => x.kind === "sticker").every((x) => !x.link)).toBe(true);
+    const w = boardPieces(b0)[0].w;
+    const one = setPieces(r.board, r.id, 0);
+    expect(one.board.items.filter((x) => x.kind === "sticker")).toHaveLength(1);
+    expect(piecesOf(one.board, one.id)).toEqual(new Set([0]));
+    const moved = setPieces(one.board, one.id, 1);
+    const m = moved.board.items.find((x) => x.id === moved.id)!;
+    expect(m.x).toBeCloseTo(40 + w);
+    expect(m.home).toBe(1);
+    const all = setPieces(moved.board, moved.id, "all");
+    expect(piecesOf(all.board, all.id)).toEqual(new Set([0, 1]));
+  });
+  it("ใส่ใบเดียว: ลากเลยเส้นตัดก็ยังอยู่ใบเดิม", () => {
+    const b0 = { ...strips(), linkNew: false };
+    const w = boardPieces(b0)[0].w;
+    const r = addLinked(b0, sticker(b0, w - 10, 60));
+    const b = transformLinked(r.board, r.id, { x: w + 30, y: 60, s: 1, rot: 0 });
+    expect(piecesOf(b, r.id)).toEqual(new Set([0]));
   });
 });
 

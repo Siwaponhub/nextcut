@@ -7,6 +7,7 @@ import { exportBoardJpeg, exportBoardPng, exportFileName, saveOrShare } from "./
 import { getSticker } from "./canvas/builtin";
 import type { PhotoMap } from "./canvas/draw";
 import {
+  boardSize,
   createBoard,
   createItem,
   createScrapbook,
@@ -40,7 +41,8 @@ import { loadBoard, loadDesigns, loadPhotoBlobs, pruneOldSessions, prunePhotos, 
 import { clampCopies, designNumber, designTotals, upsertDesign, type Design } from "./model/designs";
 import { printBill } from "@/features/access/model";
 import { DesignPager } from "./ui/DesignPager";
-import { addLinked, canLink, duplicateLinked, groupOf, hitVisible, linkingOn, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./model/linked";
+import { addLinked, boardPieces, canLink, duplicateLinked, groupOf, hitVisible, linkingOn, pieceAt, piecesOf, removeLinked, reorderLinked, setPieces, syncLinked, transformLinked } from "./model/linked";
+import { PieceMap } from "./ui/PieceMap";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
 import { CatMascot, PawLoader } from "./ui/CatMascot";
@@ -119,6 +121,8 @@ export default function BoothApp() {
   const [saving, setSaving] = useState(false);
   /** ถาด: ชิ้นที่เพิ่งหยิบจากถาด + แท็บ/ตำแหน่งที่เลื่อนไว้ (จำจนออกจากหน้าแต่ง) */
   const [trayItemId, setTrayItemId] = useState<string | null>(null);
+  /** แบบตัดแบ่ง: ใบที่แตะล่าสุด (ชิ้นใหม่แบบใส่ใบเดียววางที่นี่) */
+  const [lastPiece, setLastPiece] = useState(0);
   const [trayTab, setTrayTab] = useState<string | null>(null);
   const trayScroll = useRef(0);
   /** หน้าต่างยืนยัน "จบ" (หน้าเสร็จ) */
@@ -213,9 +217,9 @@ export default function BoothApp() {
     markEdited();
   };
 
-  const flash = (msg: string) => {
+  const flash = (msg: string, ms = 2600) => {
     setNotice(msg);
-    window.setTimeout(() => setNotice((m) => (m === msg ? null : m)), 2600);
+    window.setTimeout(() => setNotice((m) => (m === msg ? null : m)), ms);
   };
 
   /** เลือกรูปจากเครื่อง (ต้องเรียกจากการแตะโดยตรง) · คืน id ที่โหลดสำเร็จ */
@@ -288,7 +292,12 @@ export default function BoothApp() {
     setSelectedId(id);
     setPanel("none");
   };
-  const onBoardTap = (p: Point) => select(hitVisible(board, p)?.id ?? hitSlot(board, p)?.id ?? null);
+  const onBoardTap = (p: Point) => {
+    // จำใบที่แตะล่าสุด: ชิ้นใหม่แบบใส่ใบเดียวไปวางที่ใบนี้
+    const ps = boardPieces(board);
+    if (ps.length > 1) setLastPiece(pieceAt(ps, p.x, p.y));
+    select(hitVisible(board, p)?.id ?? hitSlot(board, p)?.id ?? null);
+  };
 
   /** ชิ้นที่เพิ่งหยิบจากถาด: กด "เรียบร้อย"/"ลบ" แล้วกลับไปที่ถาดเดิม (หยิบต่อได้เลย) */
   const backToTray = () => {
@@ -320,7 +329,14 @@ export default function BoothApp() {
     // ข้อความใหม่ใช้ฟอนต์/สีล่าสุด · ป้ายสำเร็จรูปในถาดยังกำหนดคู่สีของตัวเอง
     const init =
       e.init.kind === "text" ? { ...e.init, ...lastText } : e.init.kind === "label" ? { ...e.init, font: lastLabel.font } : e.init;
-    const item = createItem(board, init);
+    let item = createItem(board, init);
+    // แบบตัดแบ่ง: วางกลางใบที่แตะล่าสุด (ไม่วางทับเส้นตัดกลางบอร์ด)
+    const ps = boardPieces(board);
+    if (ps.length > 1) {
+      const q = ps[Math.min(lastPiece, ps.length - 1)];
+      item = { ...item, x: q.x + q.w / 2, y: q.y + q.h / 2 };
+      if (linkingOn(board) && !tipShown()) flash("ใส่ทุกใบให้เหมือนกัน · เปลี่ยนเป็นใบเดียวได้ที่ \"อยู่ที่ใบ\"", 4500);
+    }
     // แบบตัดแบ่ง + สวิตช์เปิด: ได้สำเนาผูกกันในทุกใบ
     change((b) => addLinked(b, item).board);
     haptic("add");
@@ -857,7 +873,25 @@ export default function BoothApp() {
           strip={strip}
           onChange={(t) => live((b) => transformLinked(b, selected.id, t))}
           linkedCount={selected.link ? groupOf(board, selected.id).length : 0}
-          onUnlink={selected.link ? () => change((b) => unlinkItem(b, selected.id)) : undefined}
+          pieceMap={
+            canLink(board) ? (
+              <PieceMap
+                pieces={boardPieces(board)}
+                w={boardSize(board.orientation).w}
+                h={boardSize(board.orientation).h}
+                on={piecesOf(board, selected.id)}
+                onAll={() => change((b) => setPieces(b, selected.id, "all").board)}
+                onPiece={(k) => {
+                  const r = setPieces(board, selected.id, k);
+                  change(() => r.board);
+                  if (r.id !== selected.id) {
+                    setSelectedId(r.id);
+                    if (trayItemId === selected.id) setTrayItemId(r.id);
+                  }
+                }}
+              />
+            ) : undefined
+          }
           onGestureEnd={settle}
           onAction={onItemAction}
           onAddPhotos={isFrame(selected) ? () => pickInto({ frameId: selected.id }) : undefined}
@@ -992,4 +1026,15 @@ function DoneIcon({ name }: { name: "plus" | "pencil" | "download" | "check" | "
       <path d={d} />
     </svg>
   );
+}
+
+/** ข้อความแนะนำ "ใส่ทุกใบ" แสดงครั้งเดียวต่อเครื่อง */
+function tipShown(): boolean {
+  try {
+    if (localStorage.getItem("booth-tip-linked")) return true;
+    localStorage.setItem("booth-tip-linked", "1");
+  } catch {
+    /* โหมดส่วนตัว: แสดงได้ทุกครั้ง */
+  }
+  return false;
 }

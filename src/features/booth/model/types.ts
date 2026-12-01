@@ -36,6 +36,8 @@ interface ItemBase extends Transform {
   h: number;
   /** แบบตัดแบ่ง: สำเนาที่ผูกกันทุกใบ (group = กลุ่ม, piece = ใบที่ชิ้นนี้อยู่) · PHOTOBOOTH_PLAN.md ข้อ 30 */
   link?: ItemLink;
+  /** แบบตัดแบ่ง (ชิ้นที่ใส่ใบเดียว): ใบประจำตัว · ลากเลยเส้นตัดแค่หายไป ไม่ย้ายใบ */
+  home?: number;
 }
 
 export interface ItemLink {
