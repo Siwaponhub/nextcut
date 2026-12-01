@@ -8,6 +8,7 @@ import { libId } from "@/features/library/types";
 import { getBackground, getSticker } from "./builtin";
 import { libraryAsset, type LoadedAsset } from "./library";
 import { edgePoints } from "./paperEdge";
+import { boardPieces, clipPiece } from "../model/linked";
 
 /** รูปที่โหลดแล้ว (id → รูป) */
 export type PhotoSource = CanvasImageSource & { width: number; height: number };
@@ -403,7 +404,24 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
   }
   board.slots.forEach((s) => drawSlot(ctx, s, o));
   board.texts.forEach((t) => drawTextSlot(ctx, t, o));
-  board.items.forEach((it) => drawItem(ctx, it, o));
+  // แบบตัดแบ่ง: แต่ละชิ้นแสดงเฉพาะในใบของตัวเอง · ชิ้นที่เลือกอยู่เห็นส่วนที่เลยขอบแบบจาง ๆ
+  const pieces = board.cuts.length ? boardPieces(board) : [];
+  board.items.forEach((it) => {
+    const q = clipPiece(pieces, it);
+    if (!q) return drawItem(ctx, it, o);
+    if (o.selection?.id === it.id) {
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      drawItem(ctx, it, o);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(q.x, q.y, q.w, q.h);
+    ctx.clip();
+    drawItem(ctx, it, o);
+    ctx.restore();
+  });
   if (o.guides) {
     ctx.setLineDash([6, 5]);
     ctx.strokeStyle = "rgba(74,43,55,0.55)";

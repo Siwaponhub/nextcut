@@ -1,5 +1,5 @@
-import { applyTransform, boardSize, bringToFront, duplicateItem, sendToBack, uid } from "./board";
-import type { Board, Item } from "./types";
+import { applyTransform, boardSize, bringToFront, duplicateItem, hitTest, sendToBack, uid } from "./board";
+import type { Board, Item, Point } from "./types";
 
 /**
  * แต่งเหมือนกันทุกใบ (แบบตัดแบ่ง · PHOTOBOOTH_PLAN.md ข้อ 30)
@@ -168,4 +168,20 @@ export function unlinkItem(board: Board, id: string): Board {
 /** ตำแหน่ง/ขนาด/มุมผ่าน applyTransform (จำกัดขอบบอร์ด) แล้วซิงก์กลุ่ม */
 export function transformLinked(board: Board, id: string, t: Parameters<typeof applyTransform>[2]): Board {
   return syncLinked(applyTransform(board, id, t), id);
+}
+
+/**
+ * ใบที่ชิ้นนี้อยู่ (ตามจุดกึ่งกลาง) สำหรับตัดขอบ · ส่วนที่เลยเส้นตัดไม่แสดง ไม่ข้ามไปอีกใบ
+ * null = แบบนี้ไม่ได้ตัดแบ่ง (Scrapbook / แบบใบเดียว) ไม่ต้องตัดขอบ
+ */
+export function clipPiece(pieces: Piece[], it: Pick<Item, "x" | "y">): Piece | null {
+  return pieces.length < 2 ? null : pieces[pieceAt(pieces, it.x, it.y)];
+}
+
+/** แตะเลือกชิ้น: นับเฉพาะส่วนที่มองเห็น (ส่วนที่ถูกตัดขอบไปแล้วแตะไม่โดน) */
+export function hitVisible(board: Board, p: Point): Item | null {
+  const pieces = boardPieces(board);
+  if (pieces.length < 2) return hitTest(board, p);
+  const inside = (q: Piece) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
+  return hitTest({ ...board, items: board.items.filter((it) => inside(clipPiece(pieces, it)!)) }, p);
 }

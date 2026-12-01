@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PhotoMap } from "../canvas/draw";
 import { createBoard, createItem } from "../model/board";
 import type { Item } from "../model/types";
@@ -32,7 +32,17 @@ export function Tray({
   full = false,
   linkAll,
   onLinkAll,
+  tab: tabProp,
+  onTab,
+  scrollTop,
+  onScrollTop,
 }: {
+  /** แท็บที่เปิดอยู่ (ให้แอปจำไว้ตอนถาดปิด/เปิดใหม่) · null = แท็บแรก */
+  tab?: string | null;
+  onTab?: (id: string) => void;
+  /** ตำแหน่งที่เลื่อนไว้ในแท็บ (อ่านตอนเปิดถาดใหม่) */
+  scrollTop?: () => number;
+  onScrollTop?: (y: number) => void;
   /** แบบตัดแบ่ง: ของที่ใส่คัดลอกไปทุกใบ (undefined = แบบนี้ไม่ตัดแบ่ง ไม่แสดงสวิตช์) */
   linkAll?: boolean;
   onLinkAll?: () => void;
@@ -44,7 +54,21 @@ export function Tray({
   onClose?: () => void;
   full?: boolean;
 }) {
-  const [tab, setTab] = useState(tabs[0].id);
+  const [tabLocal, setTabLocal] = useState(tabs[0].id);
+  const tab = tabProp ?? tabLocal;
+  const setTab = (id: string) => {
+    setTabLocal(id);
+    onTab?.(id);
+  };
+  const grid = useRef<HTMLDivElement>(null);
+  // เปิดถาดใหม่: กลับไปตำแหน่งเดิม (เฉพาะตอนเปิด)
+  const readScroll = useRef(scrollTop);
+  useLayoutEffect(() => {
+    const y = readScroll.current?.() ?? 0;
+    if (grid.current && y) grid.current.scrollTop = y;
+    // แท็บที่จำไว้อาจอยู่นอกจอในแถวแท็บ: เลื่อนให้เห็น
+    grid.current?.parentElement?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const index = useMemo(() => entryIndex(tabs), [tabs]);
   const previews = useMemo(() => new Map([...index.values()].map((e) => [e.key, preview(e)])), [index]);
@@ -83,13 +107,16 @@ export function Tray({
 
       <div className={s.tabs} role="tablist" aria-label="หมวดของแต่ง">
         {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={s.chip} onClick={() => setTab(t.id)}>
+          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={s.chip} onClick={() => {
+              setTab(t.id);
+              if (grid.current) grid.current.scrollTop = 0;
+            }}>
             {t.name}
           </button>
         ))}
       </div>
 
-      <div className={s.trayGrid} role="tabpanel">
+      <div className={s.trayGrid} role="tabpanel" ref={grid} onScroll={(e) => onScrollTop?.(e.currentTarget.scrollTop)}>
         {current.entries.map((e) => (
           <button key={e.key} type="button" className={s.tile} onClick={() => onPick(e)} aria-label={showName(e) ? undefined : e.name}>
             <span className={s.tileBox}>

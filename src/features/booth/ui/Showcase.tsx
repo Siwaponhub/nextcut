@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { BoardCanvas } from "../canvas/BoardCanvas";
 import type { PhotoMap } from "../canvas/draw";
 import type { Board } from "../model/types";
@@ -22,7 +22,10 @@ export function Showcase({
   mascot,
   middle,
   onClose,
+  onSwipe,
 }: {
+  /** ปัดรูปซ้าย/ขวา: 1 = แบบถัดไป · -1 = แบบก่อนหน้า */
+  onSwipe?: (dir: 1 | -1) => void;
   /** ส่วนกลางระหว่างคำอธิบายกับปุ่ม (เช่น รูปของฉัน) */
   middle?: ReactNode;
   board: Board;
@@ -37,6 +40,25 @@ export function Showcase({
   /** โหมดพรีวิว: แตะที่ไหนก็ปิด */
   onClose?: () => void;
 }) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const swipe = onSwipe
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          start.current = { x: e.clientX, y: e.clientY };
+        },
+        onPointerUp: (e: React.PointerEvent) => {
+          const s0 = start.current;
+          start.current = null;
+          if (!s0) return;
+          const dx = e.clientX - s0.x;
+          const dy = e.clientY - s0.y;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? 1 : -1);
+        },
+        onPointerCancel: () => {
+          start.current = null;
+        },
+      }
+    : {};
   if (onClose) {
     return (
       <div className={`${f.show} ${f.showPreview}`} role="dialog" aria-modal="true" aria-label="ตัวอย่างภาพที่จะได้ 4×6 นิ้ว" onClick={onClose}>
@@ -51,7 +73,7 @@ export function Showcase({
   }
   return (
     <div className={f.show}>
-      <div className={f.showStage}>
+      <div className={f.showStage} {...swipe} style={onSwipe ? { touchAction: "pan-y" } : undefined}>
         <BoardCanvas board={board} photos={photos} guides={false} label="ภาพที่จะได้ 4×6 นิ้ว" />
       </div>
       <div className={f.showFoot}>

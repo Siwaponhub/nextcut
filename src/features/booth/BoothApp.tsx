@@ -16,7 +16,6 @@ import {
   frameCells,
   frameFit,
   hitSlot,
-  hitTest,
   isFrame,
   itemNames,
   migrateBoard,
@@ -40,8 +39,8 @@ import { TextSheet, type TextLikeItem, type TextPatch } from "./ui/TextSheet";
 import { loadBoard, loadDesigns, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, saveDesigns, savePhoto, type FlowStep } from "./persist/boardStorage";
 import { clampCopies, designNumber, designTotals, upsertDesign, type Design } from "./model/designs";
 import { printBill } from "@/features/access/model";
-import { MyDesigns } from "./ui/MyDesigns";
-import { addLinked, canLink, duplicateLinked, groupOf, linkingOn, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./model/linked";
+import { DesignPager } from "./ui/DesignPager";
+import { addLinked, canLink, duplicateLinked, groupOf, hitVisible, linkingOn, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./model/linked";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
 import { CatMascot, PawLoader } from "./ui/CatMascot";
@@ -118,6 +117,10 @@ export default function BoothApp() {
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const [photos, setPhotos] = useState<PhotoMap>(() => new Map());
   const [saving, setSaving] = useState(false);
+  /** ถาด: ชิ้นที่เพิ่งหยิบจากถาด + แท็บ/ตำแหน่งที่เลื่อนไว้ (จำจนออกจากหน้าแต่ง) */
+  const [trayItemId, setTrayItemId] = useState<string | null>(null);
+  const [trayTab, setTrayTab] = useState<string | null>(null);
+  const trayScroll = useRef(0);
   /** หน้าต่างยืนยัน "จบ" (หน้าเสร็จ) */
   const [finishAsk, setFinishAsk] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -282,18 +285,27 @@ export default function BoothApp() {
     setSelectedId(id);
     setPanel("none");
   };
-  const onBoardTap = (p: Point) => select(hitTest(board, p)?.id ?? hitSlot(board, p)?.id ?? null);
+  const onBoardTap = (p: Point) => select(hitVisible(board, p)?.id ?? hitSlot(board, p)?.id ?? null);
+
+  /** ชิ้นที่เพิ่งหยิบจากถาด: กด "เรียบร้อย"/"ลบ" แล้วกลับไปที่ถาดเดิม (หยิบต่อได้เลย) */
+  const backToTray = () => {
+    setSelectedId(null);
+    setTrayItemId(null);
+    setPanel("tray");
+  };
+  const fromTray = !!selected && selected.id === trayItemId;
 
   const onItemAction = (a: ItemAction) => {
     if (!selected) return;
-    if (a === "done") return select(null);
+    if (a === "done") return fromTray ? backToTray() : select(null);
     // ชิ้นที่ผูกกัน (แบบตัดแบ่ง): ทำกับทั้งกลุ่ม
     if (a === "front") change((b) => reorderLinked(b, selected.id, "front"));
     else if (a === "back") change((b) => reorderLinked(b, selected.id, "back"));
     else if (a === "delete") {
       haptic("remove");
       change((b) => removeLinked(b, selected.id));
-      select(null);
+      if (fromTray) backToTray();
+      else select(null);
     } else if (a === "duplicate") {
       const r = duplicateLinked(board, selected.id);
       change(() => r.board);
@@ -311,6 +323,7 @@ export default function BoothApp() {
     haptic("add");
     setRecent((r) => pushRecent(r, e.key));
     select(item.id);
+    setTrayItemId(item.id);
     // ข้อความ/ป้าย/ลูกปัด: เปิดแผ่นพิมพ์ทันที
     if (isTextLike(item)) setPanel("text");
   };
@@ -409,6 +422,9 @@ export default function BoothApp() {
 
   /** ทำแบบถัดไป: บอร์ดใหม่ กลับไปหน้าเลือกประเภท */
   const nextDesign = () => {
+    setTrayTab(null);
+    trayScroll.current = 0;
+    setTrayItemId(null);
     setDesignId(null);
     setSend("idle");
     setPicked([]);
@@ -606,6 +622,11 @@ export default function BoothApp() {
         <Showcase
           board={board}
           photos={photos}
+          onSwipe={(dir) => {
+            const i = designs.findIndex((d) => d.id === designId);
+            const to = designs[i + dir];
+            if (i >= 0 && to) void openDesign(to.id);
+          }}
           title={title}
           mascot={send === "sending" ? <PawLoader label="กำลังส่ง" /> : <CatMascot key={celebrate} mood={send === "sent" ? "happy" : "hi"} size={40} animate={false} />}
           sub={
@@ -618,7 +639,7 @@ export default function BoothApp() {
           middle={
             designs.length > 0 && (
               <>
-                <MyDesigns designs={designs} currentId={designId} onOpen={(id) => void openDesign(id)} onCopies={setCopies} />
+                <DesignPager designs={designs} currentId={designId} onGo={(id) => void openDesign(id)} onCopies={setCopies} />
                 <p className={s.billLine}>
                   ปริ้น {totals.copies} แผ่น · รวมในแพ็ก {Math.min(totals.copies, session.plan.includedPrints)}/{session.plan.includedPrints}
                   {bill.extra > 0 && (
@@ -747,6 +768,13 @@ export default function BoothApp() {
         recent={recent}
         revision={library.revision}
         onPick={onTrayPick}
+        tab={trayTab}
+        onTab={(id) => {
+          setTrayTab(id);
+          trayScroll.current = 0;
+        }}
+        scrollTop={() => trayScroll.current}
+        onScrollTop={(y) => (trayScroll.current = y)}
         onClose={wide ? undefined : () => setPanel("none")}
         full={!wide}
         linkAll={canLink(board) ? linkingOn(board) : undefined}
@@ -816,7 +844,7 @@ export default function BoothApp() {
       <>
         {crossing && (
           <p className={s.warn} role="status">
-            ทับเส้นตัด · ชิ้นนี้จะโดนตัดครึ่ง
+            ทับเส้นตัด · ส่วนที่เลยเส้นจะไม่แสดง
           </p>
         )}
         <ItemPanel

@@ -526,3 +526,70 @@
 .bill b {
   color: var(--b-accent);
 }
+
+/* หน้าเสร็จ: เปลี่ยนแบบ + จำนวนแผ่น (ไม่มีรูปย่อ) */
+.pager {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.pagerNav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 14px var(--font-booth-head), sans-serif;
+}
+.pagerNav button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--b-ink);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font: 700 20px/1 var(--font-booth-head), sans-serif;
+  cursor: pointer;
+}
+.pagerNav button:disabled {
+  opacity: 0.3;
+}
+.pagerPending {
+  color: #c2382d;
+  font-size: 13px;
+}
+.bigStepper {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.bigStepper button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--b-ink);
+  box-shadow: 0 3px 0 var(--b-ink);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font: 700 24px/1 var(--font-booth-head), sans-serif;
+  cursor: pointer;
+}
+.bigStepper button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--b-ink);
+}
+.bigStepper button:disabled {
+  opacity: 0.35;
+}
+.bigStepper span {
+  min-width: 88px;
+  text-align: center;
+  font: 700 18px var(--font-booth-head), sans-serif;
+  color: var(--b-ink);
+}
+.pagerNav button:focus-visible,
+.bigStepper button:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 2px;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createBoard, createItem, patchItem } from "./board";
-import { addLinked, boardPieces, canLink, duplicateLinked, groupOf, pieceAt, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./linked";
+import { addLinked, boardPieces, canLink, clipPiece, hitVisible, duplicateLinked, groupOf, pieceAt, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./linked";
 import type { Board, FrameItem } from "./types";
 
 const strips = () => createBoard("strips-2x4"); // ตัดแนวตั้งกลาง → 2 ใบ
@@ -83,5 +83,23 @@ describe("แต่งเหมือนกันทุกใบ", () => {
     const r = addLinked(b0, sticker(b0, 40, 60));
     const b = unlinkItem(r.board, r.id);
     expect(b.items.filter((x) => x.kind === "sticker").every((x) => !x.link)).toBe(true);
+  });
+});
+
+describe("ตัดขอบตามใบ", () => {
+  it("ชิ้นอยู่ในใบของจุดกึ่งกลาง · แบบไม่ตัดแบ่ง = ไม่ตัดขอบ", () => {
+    const b = strips();
+    const p = boardPieces(b);
+    expect(clipPiece(p, { x: p[0].w - 5, y: 50 })).toEqual(p[0]);
+    expect(clipPiece(p, { x: p[0].w + 5, y: 50 })).toEqual(p[1]);
+    expect(clipPiece(boardPieces(createBoard("grid-2x2")), { x: 10, y: 10 })).toBeNull();
+  });
+  it("แตะส่วนที่เลยเส้นตัด (มองไม่เห็น) ไม่โดนชิ้นนั้น", () => {
+    const b0 = { ...strips(), linkNew: false };
+    const w = boardPieces(b0)[0].w;
+    const big = { ...sticker(b0, w - 10, 100), w: 80, h: 80 };
+    const b = { ...b0, items: [big] };
+    expect(hitVisible(b, { x: w - 20, y: 100 })?.id).toBe(big.id);
+    expect(hitVisible(b, { x: w + 20, y: 100 })).toBeNull();
   });
 });
