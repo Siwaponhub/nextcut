@@ -5,6 +5,7 @@ import { boardSize } from "../model/board";
 import type { Board, Point } from "../model/types";
 import { boardFontIds, fontDef } from "../model/fonts";
 import { drawBoard, fontCss, type DrawOptions, type PhotoMap } from "./draw";
+import { POP_MS, popScale, prefersReducedMotion } from "./motion";
 
 /** ชื่อฟอนต์จริงที่ next/font สร้าง (อ่านจากตัวแปร CSS) เพื่อใช้กับ canvas */
 export function readFonts(el: HTMLElement): DrawOptions["fonts"] {
@@ -76,6 +77,9 @@ export function BoardCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const down = useRef<{ x: number; y: number; id: number } | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // id ชิ้นที่เคยเห็น (null = ยังไม่วาดครั้งแรก) และเวลาเริ่มเด้งของชิ้นใหม่
+  const seen = useRef<Set<string> | null>(null);
+  const pops = useRef(new Map<string, number>());
   const fontsReady = useFontsReady(boxRef, boardFontIds(board));
 
   useEffect(() => {
@@ -112,7 +116,37 @@ export function BoardCanvas({
         ? { id: selectedId, name: selectedName, warn: selectedWarn, cssPx: 1 / unitPx, color: getComputedStyle(el).getPropertyValue("--b-accent").trim() || undefined }
         : undefined,
     };
-    drawBoard(ctx, board, opts);
+    // ชิ้นที่เพิ่งเพิ่ม (ไม่นับตอนเปิดบอร์ดครั้งแรก/ย้อนกลับ) เด้งเข้า: วาดซ้ำทุกเฟรมจนครบ POP_MS
+    const now = performance.now();
+    if (seen.current === null) seen.current = new Set(board.items.map((it) => it.id));
+    else
+      for (const it of board.items)
+        if (!seen.current.has(it.id)) {
+          seen.current.add(it.id);
+          if (!prefersReducedMotion()) pops.current.set(it.id, now);
+        }
+    let raf = 0;
+    const frame = () => {
+      const t = performance.now();
+      let active = false;
+      const items = board.items.map((it) => {
+        const start = pops.current.get(it.id);
+        if (start === undefined) return it;
+        const p = (t - start) / POP_MS;
+        if (p >= 1) {
+          pops.current.delete(it.id);
+          return it;
+        }
+        active = true;
+        return { ...it, s: it.s * popScale(p) };
+      });
+      ctx.setTransform(pxPerUnit, 0, 0, pxPerUnit, 0, 0);
+      ctx.clearRect(0, 0, size.w, size.h);
+      drawBoard(ctx, active ? { ...board, items } : board, opts);
+      if (active) raf = requestAnimationFrame(frame);
+    };
+    frame();
+    return () => cancelAnimationFrame(raf);
   }, [board, photos, guides, selectedId, selectedName, selectedWarn, unitPx, size.w, size.h, fontsReady, revision]);
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {

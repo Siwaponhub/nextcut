@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { PhotoSource } from "../canvas/draw";
 import { Dots } from "./LayoutPicker";
+import { CatMascot } from "./CatMascot";
 import f from "./flow.module.css";
 
 /** รูปย่อแบบ cover ใน canvas (ใช้ ImageBitmap ตรง ๆ ไม่ต้องสร้าง URL) */
@@ -71,6 +72,7 @@ export function PhotoStep({
         </div>
         {picked.length === 0 ? (
           <button type="button" className={f.emptyPick} onClick={onAdd} disabled={loading}>
+            <CatMascot mood="hi" size={64} animate={false} />
             <span className={f.plus}>+</span>
             แตะเพื่อเลือกรูปจากเครื่อง (เลือกทีละหลายรูปได้)
           </button>

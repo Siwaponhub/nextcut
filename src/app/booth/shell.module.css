@@ -1,0 +1,17 @@
+/* พื้นของแอปลูกค้าตั้งแต่ก่อนโค้ดโหลด (กันวูบเป็นพื้นดำของ NextCut) · ตรงกับ --b-bg ของธีมแมวส้ม */
+.shell {
+  min-height: 100dvh;
+  background: #fff6ec;
+  color: #4a2e1f;
+  color-scheme: light;
+}
+:global(html:has(.shell)),
+:global(body:has(.shell)) {
+  background: #fff6ec;
+  color-scheme: light;
+}
+:global(html[data-booth-theme="pastel"]:has(.shell)),
+:global(html[data-booth-theme="pastel"]) .shell,
+:global(html[data-booth-theme="pastel"] body:has(.shell)) {
+  background: #fff4f0;
+}

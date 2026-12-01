@@ -483,3 +483,41 @@
 :global(html:not([data-booth-theme="pastel"])) .panel:not(.trayFull)::after {
   right: 26px;
 }
+
+/* แผงล่าง/แผงพิมพ์เลื่อนขึ้น · ถาดเต็มจอเลื่อนขึ้นจากขอบล่าง (ข้อ 26) */
+.panel {
+  animation: sheetUp 0.26s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+.trayFull {
+  animation: trayUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes trayUp {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes panelFade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .trayFull {
+    animation: panelFade 0.15s linear both;
+  }
+}
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  text-align: center;
+}

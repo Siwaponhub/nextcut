@@ -3,6 +3,7 @@
 import type { PhotoMap } from "../canvas/draw";
 import type { Item } from "../model/types";
 import { ItemThumb } from "./ItemThumb";
+import { CatMascot } from "./CatMascot";
 import s from "./panel.module.css";
 
 /**
@@ -35,7 +36,10 @@ export function LayersPanel({
       </div>
       <p className={s.sub}>เรียงจากชั้นบนสุด แตะเพื่อเลือก ชิ้นเล็กหรือถูกบังก็เลือกได้</p>
       {rows.length === 0 ? (
-        <p className={s.sub}>ยังไม่มีชิ้นบนบอร์ด</p>
+        <div className={s.emptyState}>
+          <CatMascot mood="sleep" size={64} />
+          <p className={s.sub}>ยังไม่มีชิ้นบนบอร์ด · กด “ของแต่ง” เพื่อเริ่มแปะ</p>
+        </div>
       ) : (
         <ul className={s.layerList}>
           {rows.map(({ it, layer }) => (

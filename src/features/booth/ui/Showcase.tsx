@@ -17,7 +17,10 @@ export function Showcase({
   sub,
   actions,
   extra,
+  mascot,
 }: {
+  /** มาสคอตข้างหัวข้อ (ธีมแมว) */
+  mascot?: ReactNode;
   board: Board;
   photos: PhotoMap;
   title?: string;
@@ -36,6 +39,7 @@ export function Showcase({
         </div>
       </div>
       <div className={f.showFoot}>
+        {mascot}
         {title && <h1 className={f.h1}>{title}</h1>}
         {sub && <p className={f.sub}>{sub}</p>}
         <div className={f.toggle} role="group" aria-label="แบบพรีวิว">

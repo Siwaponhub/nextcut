@@ -4,26 +4,28 @@ import s from "../booth.module.css";
  * แมวส้มลายสลิดนั่งมอง (มาสคอตธีมแมวส้ม · วาดเองทั้งหมด) · ธีมพาสเทลซ่อนด้วย CSS
  * mood: "hi" = โบกมือ (หน้าต้อนรับ) · "sleep" = หลับ (หมดเวลา/ปิดแล้ว) · "happy" = ตาปิดยิ้ม
  */
-export function CatMascot({ mood = "hi", size = 96 }: { mood?: "hi" | "sleep" | "happy"; size?: number }) {
+export function CatMascot({ mood = "hi", size = 96, animate = mood === "hi" }: { mood?: "hi" | "sleep" | "happy"; size?: number; animate?: boolean }) {
   const ink = "#4A2E1F";
   const fur = "#FF9A3D";
   const stripe = "#D9701F";
   const eyes =
     mood === "hi" ? (
-      <>
+      <g className={animate ? s.mascotEyes : undefined}>
         <ellipse cx="50" cy="44" rx="3.6" ry="4.6" fill={ink} />
         <ellipse cx="70" cy="44" rx="3.6" ry="4.6" fill={ink} />
         <circle cx="51.2" cy="42.4" r="1.2" fill="#fff" />
         <circle cx="71.2" cy="42.4" r="1.2" fill="#fff" />
-      </>
+      </g>
     ) : (
       <path d={mood === "sleep" ? "M45 45q5 3 10 0M65 45q5 3 10 0" : "M45 46q5-5 10 0M65 46q5-5 10 0"} stroke={ink} strokeWidth="2.6" fill="none" strokeLinecap="round" />
     );
   return (
-    <svg className={s.mascot} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+    <svg className={`${s.mascot} ${mood === "happy" ? s.mascotBounce : ""}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
       {/* หาง */}
-      <path d="M86 96c18 2 26-10 22-24-2-7-9-8-10-2 3 9-3 16-14 14z" fill={fur} stroke={ink} strokeWidth="3" strokeLinejoin="round" />
-      <path d="M101 74l6 2M104 84l5 4" stroke={stripe} strokeWidth="3" strokeLinecap="round" />
+      <g className={animate ? s.mascotTail : undefined}>
+        <path d="M86 96c18 2 26-10 22-24-2-7-9-8-10-2 3 9-3 16-14 14z" fill={fur} stroke={ink} strokeWidth="3" strokeLinejoin="round" />
+        <path d="M101 74l6 2M104 84l5 4" stroke={stripe} strokeWidth="3" strokeLinecap="round" />
+      </g>
       {/* ตัว */}
       <path d="M36 104c-4-20 4-40 24-40s28 20 24 40z" fill={fur} stroke={ink} strokeWidth="3" strokeLinejoin="round" />
       <path d="M48 104c0-12 4-22 12-22s12 10 12 22z" fill="#FFF1DF" />

@@ -42,6 +42,8 @@ import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, sa
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
 import { CatMascot, PawLoader } from "./ui/CatMascot";
+import { Celebration } from "./ui/Celebration";
+import { haptic } from "./canvas/motion";
 import { FrameTargets } from "./ui/FrameTargets";
 import { ItemPanel, type ItemAction } from "./ui/ItemPanel";
 import { LayersPanel, ThumbStrip } from "./ui/LayersPanel";
@@ -100,6 +102,8 @@ export default function BoothApp() {
   const board = hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("none");
+  // เซฟสำเร็จกี่ครั้ง (เล่นโปรยฉลอง + มาสคอตยิ้ม)
+  const [celebrate, setCelebrate] = useState(0);
   // ฟอนต์/สีล่าสุดที่ลูกค้าเลือก (ใช้กับข้อความชิ้นถัดไปใน session นี้)
   const [lastText, setLastText] = useState({ font: DEFAULT_TEXT_FONT, color: "#ffffff", outline: true });
   const [lastLabel, setLastLabel] = useState({ font: DEFAULT_LABEL_FONT, fill: "#F6B8CC", ink: "#6E2B45" });
@@ -258,6 +262,7 @@ export default function BoothApp() {
   const capacity = photoCapacity(board);
 
   const select = (id: string | null) => {
+    if (id && id !== selectedId) haptic("tick");
     setSelectedId(id);
     setPanel("none");
   };
@@ -269,6 +274,7 @@ export default function BoothApp() {
     if (a === "front") change((b) => bringToFront(b, selected.id));
     else if (a === "back") change((b) => sendToBack(b, selected.id));
     else if (a === "delete") {
+      haptic("remove");
       change((b) => removeItem(b, selected.id));
       select(null);
     } else if (a === "duplicate") {
@@ -284,6 +290,7 @@ export default function BoothApp() {
       e.init.kind === "text" ? { ...e.init, ...lastText } : e.init.kind === "label" ? { ...e.init, font: lastLabel.font } : e.init;
     const item = createItem(board, init);
     change((b) => addItem(b, item));
+    haptic("add");
     setRecent((r) => pushRecent(r, e.key));
     select(item.id);
     // ข้อความ/ป้าย/ลูกปัด: เปิดแผ่นพิมพ์ทันที
@@ -317,6 +324,8 @@ export default function BoothApp() {
       const result = await saveOrShare(blob, exportFileName(session.label), share);
       if (result === "cancelled") return;
       session.reportSaved();
+      haptic("success");
+      setCelebrate((n) => n + 1);
       flash(result === "shared" ? "เซฟแล้ว · ส่งรูปให้พนักงานเพื่อพิมพ์ได้เลย" : "ดาวน์โหลดไฟล์แล้ว");
     } catch (e) {
       console.warn("ส่งออกรูปไม่ได้", e);
@@ -410,15 +419,22 @@ export default function BoothApp() {
         <Showcase
           board={board}
           photos={photos}
-          title="เสร็จแล้ว น่ารักมาก"
+          title={celebrate ? "เซฟแล้ว เก่งมาก!" : "เสร็จแล้ว น่ารักมาก"}
+          mascot={<CatMascot key={celebrate} mood={celebrate ? "happy" : "hi"} size={72} />}
           sub="เซฟเก็บไว้ แล้วส่งให้พนักงานพิมพ์ได้เลย · ไฟล์ 4×6 นิ้ว (1200×1800 px)"
           actions={
             <>
               <button type="button" className={s.btn} onClick={() => setStep("edit")}>
                 แต่งต่อ
               </button>
-              <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => save(true)} disabled={saving}>
-                {saving ? "กำลังเซฟ…" : "เซฟรูปลงเครื่อง"}
+              <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={() => save(true)} disabled={saving}>
+                {saving ? (
+                  <>
+                    <PawLoader /> กำลังเซฟ…
+                  </>
+                ) : (
+                  "เซฟรูปลงเครื่อง"
+                )}
               </button>
             </>
           }
@@ -433,6 +449,7 @@ export default function BoothApp() {
             {notice}
           </p>
         )}
+        {celebrate > 0 && <Celebration key={celebrate} />}
         {closingDialog}
       </main>
     );
