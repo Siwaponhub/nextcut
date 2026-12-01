@@ -563,7 +563,7 @@
 }
 /* เปลี่ยนหน้า: แต่ละหน้าเป็น <main> ใหม่ ลูกตรงเลื่อนขึ้นพร้อมจางเข้า */
 .page > * {
-  animation: screenIn 0.26s var(--b-soft) both;
+  animation: screenIn 0.26s var(--b-soft) backwards;
 }
 @keyframes screenIn {
   from {
@@ -611,7 +611,7 @@
   .page > *,
   .toast,
   .toastTop {
-    animation: fadeIn 0.15s linear both;
+    animation: fadeIn 0.15s linear backwards;
   }
   .page button,
   .page button:active:not(:disabled) {
