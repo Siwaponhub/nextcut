@@ -23,8 +23,16 @@ export interface BoothSession {
   reportDirty(dirty: boolean): void;
   /** แจ้งว่าเซฟสำเร็จ (ถ้าอยู่ใน closing ส่วน A จะปิด session ให้) */
   reportSaved(): void;
-  /** ลูกค้ากด "ไม่บันทึก จบเลย" ตอนพนักงานขอปิด */
+  /** ลูกค้ากด "จบ" (หรือ "ไม่บันทึก จบเลย" ตอนพนักงานขอปิด) · ปิด session */
   finish(): void;
+  /** แพ็ก (ข้อ 29): ทำได้กี่แบบ (null = ไม่จำกัด) · ปริ้นรวมกี่แผ่น · ราคาแผ่นที่เพิ่ม */
+  plan: { designQuota: number | null; includedPrints: number; extraPrintPrice: number };
+  /** แบบที่กด "เสร็จ" แล้ว (นับโควตา · พนักงานเพิ่มโควตาได้ ค่านี้อัปเดตสด) */
+  designsDone: number;
+  /** ส่งแบบให้ร้าน (JPEG data URL) · isNew = นับโควตา · totals = สรุปทั้ง session หลังส่ง */
+  submitDesign(d: { id: string; jpeg: string; copies: number; isNew: boolean; totals: { designs: number; copies: number } }): Promise<void>;
+  /** เปลี่ยนจำนวนแผ่นที่อยากปริ้นของแบบที่ส่งแล้ว */
+  setCopies(id: string, copies: number, totals: { designs: number; copies: number }): Promise<void>;
 }
 
 export const BoothSessionContext = createContext<BoothSession | null>(null);

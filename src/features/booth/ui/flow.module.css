@@ -439,3 +439,90 @@
   font-family: var(--font-booth-head), sans-serif;
   font-size: 20px;
 }
+
+/* รูปของฉัน (ข้อ 29) */
+.myDesigns {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 2px 4px;
+  list-style: none;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+.myDesign {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.myDesign[data-off] .myThumb img {
+  opacity: 0.4;
+}
+.myThumb {
+  position: relative;
+  width: 52px;
+  height: 64px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid var(--b-line);
+  background: var(--b-surface);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font: 600 16px var(--font-booth-head), sans-serif;
+  color: var(--b-ink);
+}
+.myThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.myDesign[data-current] .myThumb {
+  border: 3px solid var(--b-ink);
+}
+.myPending {
+  position: absolute;
+  inset: auto 0 0 0;
+  background: rgba(194, 56, 45, 0.85);
+  color: #fff;
+  font-size: 9px;
+  line-height: 14px;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.stepper button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--b-ink);
+  background: var(--b-surface);
+  color: var(--b-ink);
+  font: 700 13px/1 var(--font-booth-head), sans-serif;
+}
+.stepper button:disabled {
+  opacity: 0.35;
+}
+.showMiddle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.bill {
+  margin: 0;
+  font-size: 12px;
+  color: var(--b-ink-2);
+}
+.bill b {
+  color: var(--b-accent);
+}

@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -225,6 +226,82 @@ export const finishSession = (token: string) =>
     closedAt: serverTimestamp(),
     closedBy: "customer",
   });
+
+// ---------------- รูปที่ลูกค้าส่งให้ร้าน (ข้อ 29) ----------------
+
+const printRef = (token: string, id: string) => doc(firestore(), "sessions", token, "prints", id);
+
+/** ส่งแบบ (JPEG) + อัปเดตสรุปใน session ในชุดเดียว · แบบใหม่นับโควตา */
+export async function submitPrint(token: string, d: { id: string; jpeg: string; copies: number; isNew: boolean; totals: { designs: number; copies: number } }): Promise<void> {
+  const b = writeBatch(firestore());
+  b.set(
+    printRef(token, d.id),
+    { src: d.jpeg, copies: d.copies, updatedAt: serverTimestamp(), ...(d.isNew ? { createdAt: serverTimestamp() } : {}) },
+    { merge: true },
+  );
+  b.update(sessionRef(token), {
+    prints: d.totals,
+    ...(d.isNew ? { designsDone: increment(1) } : {}),
+    "activity.dirty": false,
+    "activity.lastSavedAt": serverTimestamp(),
+    "activity.lastActiveAt": serverTimestamp(),
+  });
+  await b.commit();
+}
+
+export async function setPrintCopies(token: string, id: string, copies: number, totals: { designs: number; copies: number }): Promise<void> {
+  const b = writeBatch(firestore());
+  b.update(printRef(token, id), { copies, updatedAt: serverTimestamp() });
+  b.update(sessionRef(token), { prints: totals });
+  await b.commit();
+}
+
+export interface PrintRecord {
+  id: string;
+  src: string;
+  copies: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** หลังร้าน: รูปของ session แบบเรียลไทม์ (ใหม่สุดอยู่ท้าย) */
+export function subscribePrints(token: string, onData: (l: PrintRecord[]) => void, onError: (msg: string) => void): () => void {
+  return onSnapshot(
+    query(collection(firestore(), "sessions", token, "prints"), orderBy("createdAt", "asc")),
+    (snap) =>
+      onData(
+        snap.docs.map((x) => {
+          const d = x.data({ serverTimestamps: "estimate" });
+          return { id: x.id, src: String(d.src ?? ""), copies: Number(d.copies ?? 0), createdAt: ms(d.createdAt) ?? 0, updatedAt: ms(d.updatedAt) ?? 0 };
+        }),
+      ),
+    (e) => onError(describeError(e)),
+  );
+}
+
+/** พิมพ์แล้ว: ลบไฟล์รูป (เก็บสรุปไว้) แล้วบันทึกเวลา */
+export async function markPrinted(token: string, ids: string[]): Promise<void> {
+  const b = writeBatch(firestore());
+  ids.forEach((id) => b.delete(printRef(token, id)));
+  b.update(sessionRef(token), { printedAt: serverTimestamp() });
+  await b.commit();
+}
+
+/** ลบรูปของ session ที่ปิดเกิน 3 วัน (หลังร้านเรียกตอนเปิดหน้า) */
+export async function purgeOldPrints(sessions: SessionRecord[], now = Date.now()): Promise<number> {
+  const old = sessions.filter((s) => (s.status === "closed" || s.status === "cancelled") && (s.prints?.designs ?? 0) > 0 && !s.printedAt && (s.closedAt ?? s.createdAt) < now - 3 * 24 * 60 * 60_000);
+  let n = 0;
+  for (const s of old) {
+    const snap = await getDocs(collection(firestore(), "sessions", s.token, "prints"));
+    if (!snap.size) continue;
+    const b = writeBatch(firestore());
+    snap.docs.forEach((d) => b.delete(d.ref));
+    b.update(sessionRef(s.token), { printedAt: serverTimestamp() });
+    await b.commit();
+    n += snap.size;
+  }
+  return n;
+}
 
 // ---------------- แพ็ก / ราคา (ข้อ 29) ----------------
 

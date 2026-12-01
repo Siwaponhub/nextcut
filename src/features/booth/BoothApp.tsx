@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { BoardCanvas, readFonts } from "./canvas/BoardCanvas";
-import { exportBoardPng, exportFileName, saveOrShare } from "./canvas/export";
+import { exportBoardJpeg, exportBoardPng, exportFileName, saveOrShare } from "./canvas/export";
 import { getSticker } from "./canvas/builtin";
 import type { PhotoMap } from "./canvas/draw";
 import {
@@ -24,6 +24,7 @@ import {
   isFrame,
   itemNames,
   migrateBoard,
+  uid,
   patchItem,
   photoCapacity,
   referencedPhotoIds,
@@ -42,7 +43,10 @@ import { ModePicker } from "./ui/ModePicker";
 import { ScrapSetup } from "./ui/ScrapSetup";
 import { availableFonts, DEFAULT_LABEL_FONT, DEFAULT_TEXT_FONT } from "./model/fonts";
 import { TextSheet, type TextLikeItem, type TextPatch } from "./ui/TextSheet";
-import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, savePhoto, type FlowStep } from "./persist/boardStorage";
+import { loadBoard, loadDesigns, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, saveDesigns, savePhoto, type FlowStep } from "./persist/boardStorage";
+import { clampCopies, designNumber, designTotals, upsertDesign, type Design } from "./model/designs";
+import { printBill } from "@/features/access/model";
+import { MyDesigns } from "./ui/MyDesigns";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
 import { CatMascot, PawLoader } from "./ui/CatMascot";
@@ -122,6 +126,10 @@ export default function BoothApp() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [restored, setRestored] = useState(false);
+  // แบบที่ทำเสร็จแล้ว + แบบที่กำลังแก้ (null = แบบใหม่) + สถานะส่งให้ร้าน (ข้อ 29)
+  const [designs, setDesigns] = useState<Design[]>([]);
+  const [designId, setDesignId] = useState<string | null>(null);
+  const [send, setSend] = useState<"idle" | "sending" | "sent" | "failed" | "quota">("idle");
   const storageKey = session.storageKey;
   // คลังของตกแต่งของร้าน (Firestore) · ไม่ใช้ตอนพัฒนาแบบ session ปลอม ถ้าไม่มี Firebase
   const library = useLibrary();
@@ -133,8 +141,10 @@ export default function BoothApp() {
     (async () => {
       try {
         void pruneOldSessions(storageKey).catch(() => undefined);
-        const saved = await loadBoard(storageKey);
-        if (!saved || !alive) return;
+        const [saved, savedDesigns] = await Promise.all([loadBoard(storageKey), loadDesigns(storageKey)]);
+        if (!alive) return;
+        setDesigns(savedDesigns);
+        if (!saved) return;
         const blobs = await loadPhotoBlobs(storageKey, referencedPhotoIds(saved.board));
         const bitmaps = new Map<string, ImageBitmap>();
         for (const [id, blob] of blobs) {
@@ -149,7 +159,10 @@ export default function BoothApp() {
         setHist(createHistory(migrateBoard(saved.board)));
         setLayoutId(saved.layoutId);
         setStep(saved.step ?? "edit");
-        void prunePhotos(storageKey, saved.board).catch(() => undefined);
+        setDesignId(saved.designId ?? null);
+        const sent = savedDesigns.find((d) => d.id === saved.designId);
+        if (sent) setSend(sent.sentAt ? "sent" : "failed");
+        void prunePhotos(storageKey, saved.board, ...savedDesigns.map((d) => d.board)).catch(() => undefined);
       } catch (e) {
         console.warn("เปิดงานเดิมไม่ได้", e);
       } finally {
@@ -162,18 +175,18 @@ export default function BoothApp() {
   }, [storageKey]);
 
   const hasBoard = step === "edit" || step === "done";
-  const latest = useRef({ board, layoutId, step });
+  const latest = useRef({ board, layoutId, step, designId });
   useEffect(() => {
-    latest.current = { board, layoutId, step };
+    latest.current = { board, layoutId, step, designId };
     if (!restored || !hasBoard) return;
-    const t = window.setTimeout(() => void saveBoard(storageKey, board, layoutId, step).catch((e) => console.warn("บันทึกงานไม่ได้", e)), 400);
+    const t = window.setTimeout(() => void saveBoard(storageKey, board, layoutId, step, designId).catch((e) => console.warn("บันทึกงานไม่ได้", e)), 400);
     return () => window.clearTimeout(t);
-  }, [board, layoutId, step, restored, hasBoard, storageKey]);
+  }, [board, layoutId, step, designId, restored, hasBoard, storageKey]);
   useEffect(() => {
     if (!restored) return;
     const flush = () => {
       const l = latest.current;
-      if (document.visibilityState === "hidden" && (l.step === "edit" || l.step === "done")) void saveBoard(storageKey, l.board, l.layoutId, l.step).catch(() => undefined);
+      if (document.visibilityState === "hidden" && (l.step === "edit" || l.step === "done")) void saveBoard(storageKey, l.board, l.layoutId, l.step, l.designId).catch(() => undefined);
     };
     document.addEventListener("visibilitychange", flush);
     window.addEventListener("pagehide", flush);
@@ -318,6 +331,93 @@ export default function BoothApp() {
    * เซฟรูป: ตรวจสิทธิ์กับ session → วาดใหม่ที่ 1200×1800 (300 dpi) → แชร์/ดาวน์โหลด → แจ้ง session ว่าเซฟแล้ว
    * share = true: มือถือเปิดหน้าแชร์ของระบบ (บันทึกรูปภาพ / ส่ง LINE) · false: ดาวน์โหลดเป็นไฟล์
    */
+  // ---------- ส่งให้ร้าน (ข้อ 29) ----------
+  const quotaLeftNow = session.plan.designQuota === null ? null : Math.max(0, session.plan.designQuota - session.designsDone);
+  const updateDesigns = (list: Design[]) => {
+    setDesigns(list);
+    void saveDesigns(storageKey, list).catch((e) => console.warn("เก็บรายการแบบไม่ได้", e));
+  };
+
+  /** กด "เสร็จ": ส่งแบบนี้ให้ร้าน (แบบใหม่นับโควตา · แก้แบบเดิมไม่นับ) */
+  const submitDesign = async () => {
+    const id = designId ?? uid("d_");
+    const existing = designs.find((d) => d.id === id);
+    const isNew = !existing?.sentAt;
+    if (isNew && quotaLeftNow === 0) {
+      setSend("quota");
+      return;
+    }
+    setSend("sending");
+    let list = designs;
+    try {
+      const host = document.querySelector("main") ?? document.body;
+      const { jpeg, thumb } = await exportBoardJpeg(board, photos, readFonts(host as HTMLElement));
+      const d: Design = { id, layoutId, board, copies: existing?.copies ?? 1, thumb, sentAt: null };
+      list = upsertDesign(designs, d);
+      setDesignId(id);
+      updateDesigns(list);
+      const sent = upsertDesign(list, { ...d, sentAt: Date.now() });
+      await session.submitDesign({ id, jpeg, copies: d.copies, isNew, totals: designTotals(sent) });
+      updateDesigns(sent);
+      setSend("sent");
+      haptic("success");
+      setCelebrate((n) => n + 1);
+    } catch (e) {
+      console.warn("ส่งให้ร้านไม่สำเร็จ", e);
+      setSend("failed");
+    }
+  };
+
+  // ส่งไม่สำเร็จ (เน็ตหลุด): ลองใหม่เองเมื่อกลับมาออนไลน์
+  const retryRef = useRef(submitDesign);
+  useEffect(() => {
+    retryRef.current = submitDesign;
+  });
+  useEffect(() => {
+    if (send !== "failed") return;
+    const onOnline = () => void retryRef.current();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [send]);
+
+  /** เปลี่ยนจำนวนแผ่นที่อยากปริ้น */
+  const setCopies = (id: string, copies: number) => {
+    const list = designs.map((d) => (d.id === id ? { ...d, copies: clampCopies(copies) } : d));
+    updateDesigns(list);
+    const d = list.find((x) => x.id === id);
+    if (d?.sentAt) session.setCopies(id, d.copies, designTotals(list)).catch(() => flash("บันทึกจำนวนแผ่นไม่สำเร็จ ลองอีกครั้ง"));
+  };
+
+  /** ดูแบบที่ทำไว้ (แตะรูปย่อ) · โหลดรูปของแบบนั้นจากเครื่อง */
+  const openDesign = async (id: string) => {
+    const d = designs.find((x) => x.id === id);
+    if (!d) return;
+    const blobs = await loadPhotoBlobs(storageKey, referencedPhotoIds(d.board).filter((pid) => !photos.has(pid)));
+    const bitmaps = new Map<string, ImageBitmap>();
+    for (const [pid, blob] of blobs) {
+      try {
+        bitmaps.set(pid, await createImageBitmap(blob));
+      } catch {
+        /* รูปเสีย: ปล่อยช่องว่าง */
+      }
+    }
+    if (bitmaps.size) setPhotos((m) => new Map([...m, ...bitmaps]));
+    setHist(createHistory(d.board));
+    setLayoutId(d.layoutId);
+    setDesignId(d.id);
+    setSend(d.sentAt ? "sent" : "failed");
+  };
+
+  /** ทำแบบถัดไป: บอร์ดใหม่ กลับไปหน้าเลือกประเภท */
+  const nextDesign = () => {
+    setDesignId(null);
+    setSend("idle");
+    setPicked([]);
+    setSelectedId(null);
+    setHist(createHistory(createBoard("strips-2x4")));
+    setStep("mode");
+  };
+
   const save = async (share = true) => {
     setSaving(true);
     try {
@@ -330,8 +430,6 @@ export default function BoothApp() {
       const result = await saveOrShare(blob, exportFileName(session.label), share);
       if (result === "cancelled") return;
       session.reportSaved();
-      haptic("success");
-      setCelebrate((n) => n + 1);
       flash(result === "shared" ? "เซฟแล้ว · ส่งรูปให้พนักงานเพื่อพิมพ์ได้เลย" : "ดาวน์โหลดไฟล์แล้ว");
     } catch (e) {
       console.warn("ส่งออกรูปไม่ได้", e);
@@ -366,7 +464,13 @@ export default function BoothApp() {
         <div className={s.endCard}>
           <CatMascot mood="happy" />
           <h1 className={s.title}>ขอบคุณที่ใช้บริการ</h1>
-          <p className={s.sub}>session นี้จบแล้ว ส่งรูปที่เซฟไว้ให้พนักงานเพื่อพิมพ์ได้เลย</p>
+          <p className={s.sub}>รับรูปที่ปริ้นได้ที่ร้าน</p>
+          {designs.some((d) => d.sentAt) && (
+            <p className={s.sub}>
+              ปริ้น {designTotals(designs).copies} แผ่น
+              {printBill(session.plan, designTotals(designs).copies).owed > 0 && ` · จ่ายเพิ่ม ฿${printBill(session.plan, designTotals(designs).copies).owed} ที่ร้าน`}
+            </p>
+          )}
         </div>
       </main>
     );
@@ -402,7 +506,15 @@ export default function BoothApp() {
   if (view === "mode") {
     return (
       <main className={s.page}>
-        <ModePicker enabled={enabledModes} onPick={goMode} />
+        <ModePicker
+          enabled={enabledModes}
+          onPick={goMode}
+          note={
+            session.plan.designQuota === null
+              ? "ทำได้ไม่จำกัด · ผสม Photobooth / Scrapbook ได้"
+              : `ทำได้ ${session.plan.designQuota} แบบ (เหลือ ${quotaLeftNow ?? 0}) · ผสม Photobooth / Scrapbook ได้`
+          }
+        />
         {closingDialog}
       </main>
     );
@@ -474,34 +586,87 @@ export default function BoothApp() {
   }
 
   if (step === "done") {
+    const totals = designTotals(designs);
+    const bill = printBill(session.plan, totals.copies);
+    const title =
+      send === "sending"
+        ? "กำลังส่งให้ร้าน…"
+        : send === "failed"
+          ? "ส่งไม่สำเร็จ"
+          : send === "quota"
+            ? `ทำครบ ${session.plan.designQuota} แบบแล้ว`
+            : send === "sent"
+              ? "ส่งให้ร้านแล้ว ✓"
+              : "เสร็จแล้ว น่ารักมาก";
+    const left = quotaLeftNow;
     return (
       <main className={s.page}>
         <Showcase
           board={board}
           photos={photos}
-          title={celebrate ? "เซฟแล้ว เก่งมาก!" : "เสร็จแล้ว น่ารักมาก"}
-          mascot={<CatMascot key={celebrate} mood={celebrate ? "happy" : "hi"} size={40} animate={false} />}
-          sub="ไฟล์ 4×6 นิ้ว · ส่งให้พนักงานพิมพ์ได้เลย"
+          title={title}
+          mascot={send === "sending" ? <PawLoader label="กำลังส่ง" /> : <CatMascot key={celebrate} mood={send === "sent" ? "happy" : "hi"} size={40} animate={false} />}
+          sub={
+            send === "failed"
+              ? "เน็ตหลุดหรือช้า · จะส่งใหม่เองเมื่อกลับมาออนไลน์"
+              : send === "quota"
+                ? "อยากทำเพิ่ม? แจ้งพนักงานได้เลย"
+                : "รับรูปที่ปริ้นได้ที่ร้าน"
+          }
+          middle={
+            designs.length > 0 && (
+              <>
+                <MyDesigns designs={designs} currentId={designId} onOpen={(id) => void openDesign(id)} onCopies={setCopies} />
+                <p className={s.billLine}>
+                  ปริ้น {totals.copies} แผ่น · รวมในแพ็ก {Math.min(totals.copies, session.plan.includedPrints)}/{session.plan.includedPrints}
+                  {bill.extra > 0 && (
+                    <>
+                      {" "}
+                      · เพิ่ม {bill.extra} แผ่น <b>฿{bill.owed}</b> จ่ายที่ร้าน
+                    </>
+                  )}
+                </p>
+              </>
+            )
+          }
           actions={
             <>
               <button type="button" className={s.btn} onClick={() => setStep("edit")}>
                 แต่งต่อ
               </button>
-              <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={() => save(true)} disabled={saving}>
-                {saving ? (
-                  <>
-                    <PawLoader /> กำลังเซฟ…
-                  </>
-                ) : (
-                  "เซฟรูปลงเครื่อง"
-                )}
-              </button>
+              {send === "failed" || send === "quota" ? (
+                <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={() => void submitDesign()}>
+                  ส่งอีกครั้ง
+                </button>
+              ) : left === null || left > 0 ? (
+                <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={nextDesign} disabled={send === "sending"}>
+                  ทำแบบถัดไป{left !== null ? ` (เหลือ ${left})` : ""}
+                </button>
+              ) : (
+                <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={() => save(true)} disabled={saving}>
+                  {saving ? "กำลังเซฟ…" : "โหลดลงเครื่อง"}
+                </button>
+              )}
             </>
           }
           extra={
-            <button type="button" className={`${s.linkBtnPlain} ${s.smallLink}`} onClick={() => save(false)} disabled={saving}>
-              ดาวน์โหลด PNG
-            </button>
+            <div className={s.doneLinks}>
+              {(left === null || left > 0) && send !== "failed" && send !== "quota" && (
+                <button type="button" className={`${s.linkBtnPlain} ${s.smallLink}`} onClick={() => save(true)} disabled={saving}>
+                  โหลดลงเครื่อง
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${s.linkBtnPlain} ${s.smallLink}`}
+                disabled={send === "sending"}
+                onClick={() => {
+                  if (window.confirm("จบแล้วกลับมาแก้ไม่ได้ · รับรูปที่ปริ้นได้ที่ร้าน\nจบเลยไหม?")) session.finish();
+                }}
+              >
+                จบ
+              </button>
+            </div>
           }
         />
         {notice && (
@@ -676,6 +841,10 @@ export default function BoothApp() {
         </button>
         <span className={s.spacer} />
         {remaining && <span className={s.badge}>เหลือ {remaining}</span>}
+        <span className={s.badge}>
+          แบบที่ {designNumber(designs, designId)}
+          {session.plan.designQuota !== null ? `/${session.plan.designQuota}` : ""}
+        </span>
         <button
           type="button"
           className={s.pillBtn}
@@ -698,6 +867,7 @@ export default function BoothApp() {
           onClick={() => {
             select(null);
             setStep("done");
+            void submitDesign();
           }}
         >
           เสร็จ

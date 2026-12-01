@@ -720,3 +720,19 @@
 .smallLink {
   font-size: 13px;
 }
+
+/* หน้าเสร็จ: สรุปปริ้น + ลิงก์รอง (ข้อ 29) */
+.billLine {
+  margin: 0;
+  font-size: 12px;
+  color: var(--b-ink-2);
+  text-align: center;
+}
+.billLine b {
+  color: var(--b-accent);
+}
+.doneLinks {
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+}

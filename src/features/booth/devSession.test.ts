@@ -28,8 +28,8 @@ describe("devSessionReducer", () => {
     expect(s).toMatchObject({ state: "active", dirty: false, saves: 2 });
   });
 
-  it("finish ใช้ได้เฉพาะตอน closing", () => {
-    expect(run([{ type: "finish" }]).state).toBe("active");
+  it("ลูกค้ากดจบได้ทุกเมื่อ (ข้อ 29)", () => {
+    expect(run([{ type: "finish" }]).state).toBe("ended");
   });
 
   it("หลัง ended การแก้งานหรือเซฟไม่เปลี่ยนสถานะ", () => {

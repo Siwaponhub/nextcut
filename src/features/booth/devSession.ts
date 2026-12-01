@@ -38,7 +38,8 @@ export function devSessionReducer(s: DevSessionModel, a: DevSessionAction): DevS
       return s.state === "closing" ? { ...next, state: "ended" } : next;
     }
     case "finish":
-      return s.state === "closing" ? { ...s, state: "ended" } : s;
+      // ลูกค้ากด "จบ" ได้ทุกเมื่อ (ข้อ 29)
+      return s.state === "ended" ? s : { ...s, state: "ended" };
     case "staffClose":
       // ไม่มีงานค้าง → ปิดเลย · มีงานค้าง → ขอให้ลูกค้าบันทึกก่อน
       if (s.state !== "active") return s;

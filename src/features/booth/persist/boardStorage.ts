@@ -1,5 +1,6 @@
 import { createStore, del, delMany, entries, get, getMany, set } from "idb-keyval";
 import type { Board } from "../model/types";
+import type { Design } from "../model/designs";
 import { referencedPhotoIds } from "../model/board";
 
 /**
@@ -16,6 +17,8 @@ export interface SavedBoard {
   board: Board;
   layoutId: string;
   step?: FlowStep;
+  /** แบบที่กำลังแก้ (null = แบบใหม่ที่ยังไม่เคยกดเสร็จ) */
+  designId?: string | null;
   savedAt: number;
 }
 
@@ -36,8 +39,20 @@ export async function loadBoard(session: string): Promise<SavedBoard | null> {
   return v && v.v === 1 && v.board ? v : null;
 }
 
-export async function saveBoard(session: string, board: Board, layoutId: string, step: FlowStep = "edit"): Promise<void> {
-  await set(boardKey(session), { v: 1, board, layoutId, step, savedAt: Date.now() } satisfies SavedBoard, db());
+export async function saveBoard(session: string, board: Board, layoutId: string, step: FlowStep = "edit", designId: string | null = null): Promise<void> {
+  await set(boardKey(session), { v: 1, board, layoutId, step, designId, savedAt: Date.now() } satisfies SavedBoard, db());
+}
+
+const designsKey = (s: string) => `${s}:designs`;
+
+/** แบบที่ทำเสร็จแล้วของ session (บอร์ด + รูปย่อ + จำนวนแผ่น) */
+export async function loadDesigns(session: string): Promise<Design[]> {
+  const v = await get<Design[]>(designsKey(session), db());
+  return Array.isArray(v) ? v : [];
+}
+
+export async function saveDesigns(session: string, list: Design[]): Promise<void> {
+  await set(designsKey(session), list, db());
 }
 
 export async function savePhoto(session: string, id: string, blob: Blob): Promise<void> {
@@ -58,9 +73,9 @@ export async function loadPhotoBlobs(session: string, ids: string[]): Promise<Ma
   return out;
 }
 
-/** ลบรูปของ session นี้ที่บอร์ดไม่ได้ใช้แล้ว (เรียกตอนเปิดงาน · ประวัติย้อนกลับไม่ได้เก็บข้ามการรีเฟรชอยู่แล้ว) */
-export async function prunePhotos(session: string, board: Board): Promise<void> {
-  const keep = new Set(referencedPhotoIds(board).map((id) => photoKey(session, id)));
+/** ลบรูปที่ไม่มีบอร์ดไหนใช้แล้ว (บอร์ดที่แก้อยู่ + ทุกแบบที่ทำเสร็จ) */
+export async function prunePhotos(session: string, ...boards: Board[]): Promise<void> {
+  const keep = new Set(boards.flatMap((b) => referencedPhotoIds(b)).map((id) => photoKey(session, id)));
   const prefix = `${session}:photo:`;
   const all = await entries<IDBValidKey, unknown>(db());
   const stale = all.map(([k]) => String(k)).filter((k) => k.startsWith(prefix) && !keep.has(k));

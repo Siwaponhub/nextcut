@@ -20,8 +20,11 @@ export function Showcase({
   actions,
   extra,
   mascot,
+  middle,
   onClose,
 }: {
+  /** ส่วนกลางระหว่างคำอธิบายกับปุ่ม (เช่น รูปของฉัน) */
+  middle?: ReactNode;
   board: Board;
   photos: PhotoMap;
   title?: string;
@@ -59,6 +62,7 @@ export function Showcase({
           </div>
         )}
         {sub && <p className={f.showSub}>{sub}</p>}
+        {middle && <div className={f.showMiddle}>{middle}</div>}
         {actions && <div className={f.showActions}>{actions}</div>}
         {extra}
       </div>

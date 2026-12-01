@@ -12,6 +12,9 @@ import s from "./booth.module.css";
 export default function DevSessionProvider({ children }: { children: ReactNode }) {
   const [model, dispatch] = useReducer(devSessionReducer, undefined, () => initialDevSession());
   const [panelOpen, setPanelOpen] = useState(false);
+  // แพ็กจำลอง (ข้อ 29): 3 แบบ ปริ้นรวม 1 แผ่น ปริ้นเพิ่มแผ่นละ 20 บาท
+  const [quota, setQuota] = useState<number | null>(3);
+  const [designsDone, setDesignsDone] = useState(0);
 
   // จำลองการหมดเวลา (ของจริงคำนวณจาก claimedAt + durationMin ในส่วน A)
   useEffect(() => {
@@ -32,8 +35,16 @@ export default function DevSessionProvider({ children }: { children: ReactNode }
       reportDirty: (dirty) => dispatch({ type: "dirty", dirty }),
       reportSaved: () => dispatch({ type: "saved" }),
       finish: () => dispatch({ type: "finish" }),
+      plan: { designQuota: quota, includedPrints: 1, extraPrintPrice: 20 },
+      designsDone,
+      submitDesign: async (d) => {
+        await new Promise((r) => setTimeout(r, 300));
+        if (d.isNew) setDesignsDone((n) => n + 1);
+        dispatch({ type: "saved" });
+      },
+      setCopies: async () => undefined,
     }),
-    [model.label, model.endsAt, model.state],
+    [model.label, model.endsAt, model.state, quota, designsDone],
   );
 
   return (
@@ -61,6 +72,12 @@ export default function DevSessionProvider({ children }: { children: ReactNode }
             </button>
             <button type="button" onClick={() => dispatch({ type: "setTimer", endsAt: null })}>
               ไม่มีกำหนดเวลา
+            </button>
+            <button type="button" onClick={() => setQuota((q) => (q === null ? null : q + 1))}>
+              +1 แบบ (ตอนนี้ {designsDone}/{quota ?? "∞"})
+            </button>
+            <button type="button" onClick={() => setQuota((q) => (q === null ? 3 : null))}>
+              {quota === null ? "จำกัด 3 แบบ" : "ไม่จำกัดแบบ"}
             </button>
           </div>
         )}

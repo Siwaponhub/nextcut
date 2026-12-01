@@ -6,6 +6,8 @@ import { BoothSessionContext, type BoothSession } from "@/features/booth/session
 import { sessionAccess, type DenyReason, type SessionRecord } from "./model";
 import {
   claimSession,
+  setPrintCopies,
+  submitPrint,
   describeError,
   fetchSession,
   finishSession,
@@ -186,6 +188,15 @@ export function SessionGate({ token, children }: { token: string; children: Reac
       finish: () => {
         finishSession(token).catch((e) => setError(describeError(e)));
       },
+      plan: record.plan,
+      designsDone: record.designsDone,
+      submitDesign: async (d) => {
+        await submitPrint(token, d);
+        savesRef.current += 1;
+        dirtyRef.current = false;
+        lastSentRef.current = Date.now();
+      },
+      setCopies: (id, copies, totals) => setPrintCopies(token, id, copies, totals),
     };
   }, [state, endsAt, record, uid, token, reportDirty]);
 

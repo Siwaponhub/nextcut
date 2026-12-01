@@ -31,6 +31,41 @@ export async function exportBoardPng(board: Board, photos: PhotoMap, fonts: Draw
   return new Blob([bytes.slice().buffer], { type: "image/png" });
 }
 
+/**
+ * ส่งให้ร้าน (ข้อ 29): JPEG 1200×1800 ไม่เกิน maxChars (เพดานเอกสาร Firestore) · ลดคุณภาพทีละขั้นถ้าใหญ่เกิน
+ * พร้อมรูปย่อเล็ก ๆ ไว้แสดงในรายการ "รูปของฉัน"
+ */
+export async function exportBoardJpeg(board: Board, photos: PhotoMap, fonts: DrawOptions["fonts"], maxChars = 900_000): Promise<{ jpeg: string; thumb: string }> {
+  await Promise.all([
+    document.fonts.load(`600 40px ${fonts.body}`, "กa♡"),
+    document.fonts.load(`500 40px ${fonts.head}`, "กa"),
+    loadFontIds(fonts, boardFontIds(board)),
+  ]).catch(() => undefined);
+  const { w, h } = boardSize(board.orientation);
+  const canvas = document.createElement("canvas");
+  canvas.width = w * EXPORT_SCALE;
+  canvas.height = h * EXPORT_SCALE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas");
+  // JPEG ไม่มีพื้นใส: ปูขาวก่อน
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
+  drawBoard(ctx, board, { pxPerUnit: EXPORT_SCALE, photos, fonts, guides: false });
+  let jpeg = "";
+  for (const q of [0.92, 0.85, 0.78, 0.7, 0.6, 0.5]) {
+    jpeg = canvas.toDataURL("image/jpeg", q);
+    if (jpeg.length <= maxChars) break;
+  }
+  if (jpeg.length > maxChars) throw new Error("too-large");
+  const t = document.createElement("canvas");
+  const k = 160 / Math.max(canvas.width, canvas.height);
+  t.width = Math.round(canvas.width * k);
+  t.height = Math.round(canvas.height * k);
+  t.getContext("2d")?.drawImage(canvas, 0, 0, t.width, t.height);
+  return { jpeg, thumb: t.toDataURL("image/jpeg", 0.7) };
+}
+
 /** ชื่อไฟล์ เช่น photobooth-คิว-12-2026-11-30.png */
 export function exportFileName(label: string, now = new Date()): string {
   const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
