@@ -521,3 +521,8 @@
   padding: 8px 0;
   text-align: center;
 }
+
+.linkBadge {
+  font-size: 12px;
+  color: var(--b-accent);
+}

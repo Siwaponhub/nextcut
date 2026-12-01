@@ -34,6 +34,13 @@ interface ItemBase extends Transform {
   /** ขนาดฐานก่อนสเกล (หน่วยออกแบบ) */
   w: number;
   h: number;
+  /** แบบตัดแบ่ง: สำเนาที่ผูกกันทุกใบ (group = กลุ่ม, piece = ใบที่ชิ้นนี้อยู่) · PHOTOBOOTH_PLAN.md ข้อ 30 */
+  link?: ItemLink;
+}
+
+export interface ItemLink {
+  group: string;
+  piece: number;
 }
 
 export interface StickerItem extends ItemBase {
@@ -150,4 +157,6 @@ export interface Board {
   locked: boolean;
   /** ชิ้นอิสระ ลำดับ = ชั้น (ท้ายสุดอยู่บนสุด) */
   items: Item[];
+  /** แบบตัดแบ่ง: ของใหม่สร้างสำเนาผูกกันในทุกใบ (ไม่มี = เปิด) */
+  linkNew?: boolean;
 }

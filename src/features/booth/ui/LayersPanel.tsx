@@ -2,6 +2,7 @@
 
 import type { PhotoMap } from "../canvas/draw";
 import type { Item } from "../model/types";
+import { displayItems, sameGroup } from "../model/linked";
 import { ItemThumb } from "./ItemThumb";
 import { CatMascot } from "./CatMascot";
 import s from "./panel.module.css";
@@ -25,7 +26,8 @@ export function LayersPanel({
   onSelect: (id: string) => void;
   onClose: () => void;
 }) {
-  const rows = items.map((it, i) => ({ it, layer: i + 1 })).reverse();
+  // ชิ้นที่ผูกกันทุกใบ (แบบตัดแบ่ง) แสดงแถวเดียว + ×จำนวน
+  const rows = displayItems(items).reverse();
   return (
     <section className={s.panel} aria-label="ชิ้นบนบอร์ด">
       <div className={s.head}>
@@ -42,14 +44,17 @@ export function LayersPanel({
         </div>
       ) : (
         <ul className={s.layerList}>
-          {rows.map(({ it, layer }) => (
+          {rows.map(({ it, layer, count }) => (
             <li key={it.id}>
-              <button type="button" className={s.layerRow} aria-current={it.id === selectedId || undefined} onClick={() => onSelect(it.id)}>
+              <button type="button" className={s.layerRow} aria-current={sameGroup(items, selectedId, it.id) || undefined} onClick={() => onSelect(it.id)}>
                 <span className={s.layerThumb}>
                   <ItemThumb item={it} photos={photos} size={40} />
                 </span>
                 <span className={s.layerText}>
-                  <b>{names.get(it.id)}</b>
+                  <b>
+                    {names.get(it.id)}
+                    {count > 1 && <span className={s.linkBadge}> ×{count}</span>}
+                  </b>
                   <span>
                     ชั้นที่ {layer} · ขนาด {Math.round(it.s * 100)}%
                   </span>
@@ -82,8 +87,10 @@ export function ThumbStrip({
 }) {
   return (
     <div className={s.strip} role="group" aria-label="สลับชิ้น">
-      {[...items].reverse().map((it) => (
-        <button key={it.id} type="button" className={s.stripThumb} aria-pressed={it.id === selectedId} aria-label={names.get(it.id)} onClick={() => onSelect(it.id)}>
+      {displayItems(items)
+        .reverse()
+        .map(({ it }) => (
+        <button key={it.id} type="button" className={s.stripThumb} aria-pressed={sameGroup(items, selectedId, it.id)} aria-label={names.get(it.id)} onClick={() => onSelect(it.id)}>
           <ItemThumb item={it} photos={photos} size={30} />
         </button>
       ))}

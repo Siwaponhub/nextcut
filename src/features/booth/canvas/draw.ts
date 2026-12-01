@@ -422,7 +422,12 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
     const slot = item ? undefined : board.slots.find((sl) => sl.id === selId);
     // ช่องรูปของแบบ: วาดเหมือนชิ้นที่ไม่หมุน (กึ่งกลาง + ขนาดช่อง)
     const target = item ?? (slot ? ({ x: slot.x + slot.w / 2, y: slot.y + slot.h / 2, w: slot.w, h: slot.h, s: 1, rot: 0 } as Item) : null);
-    if (target) drawSelection(ctx, target, o.selection);
+    if (target) {
+      // ชิ้นที่ผูกกันทุกใบ: เส้นประรอบทุกสำเนา
+      const group = target.link?.group;
+      if (group) board.items.filter((x) => x.link?.group === group && x.id !== target.id).forEach((x) => drawSelection(ctx, x, o.selection!));
+      drawSelection(ctx, target, o.selection);
+    }
   }
   ctx.restore();
 }

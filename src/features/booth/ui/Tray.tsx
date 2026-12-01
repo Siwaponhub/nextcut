@@ -30,7 +30,12 @@ export function Tray({
   onPick,
   onClose,
   full = false,
+  linkAll,
+  onLinkAll,
 }: {
+  /** แบบตัดแบ่ง: ของที่ใส่คัดลอกไปทุกใบ (undefined = แบบนี้ไม่ตัดแบ่ง ไม่แสดงสวิตช์) */
+  linkAll?: boolean;
+  onLinkAll?: () => void;
   tabs: TrayTab[];
   recent: string[];
   /** เปลี่ยนเมื่อภาพของคลังร้านโหลดเสร็จ (วาดรูปย่อใหม่) */
@@ -49,6 +54,11 @@ export function Tray({
     <section className={full ? `${s.panel} ${s.trayFull}` : s.panel} aria-label="ถาดของแต่ง" role={full ? "dialog" : undefined} aria-modal={full || undefined}>
       <div className={s.head}>
         <span className={s.title}>ของแต่ง</span>
+        {linkAll !== undefined && (
+          <button type="button" className={s.chip} aria-pressed={linkAll} onClick={onLinkAll} title="ของที่ใส่ คัดลอกไปทุกใบที่ตัดแบ่ง และขยับตามกัน">
+            {linkAll ? "⧉ ใส่ทุกใบ" : "ใส่ใบเดียว"}
+          </button>
+        )}
         {onClose && (
           <button type="button" className={s.chip} onClick={onClose}>
             ปิด

@@ -274,15 +274,30 @@ export function itemNames(board: Board, stickerName: (assetId: string) => string
   const base = board.items.map((it) =>
     it.kind === "sticker" ? stickerName(it.assetId) : it.kind === "frame" && isFrameStyle(it.style) ? FRAME_SPECS[it.style].name : KIND_NAME[it.kind],
   );
+  // สำเนาที่ผูกกัน (แบบตัดแบ่ง) นับเป็นชิ้นเดียว ใช้ชื่อเดียวกัน
+  const key = (it: Item, i: number) => it.link?.group ?? `#${i}`;
+  const firstOf = new Map<string, number>();
+  board.items.forEach((it, i) => {
+    if (!firstOf.has(key(it, i))) firstOf.set(key(it, i), i);
+  });
+  const reps = board.items.map((it, i) => firstOf.get(key(it, i)) === i);
   const total = new Map<string, number>();
-  base.forEach((n) => total.set(n, (total.get(n) ?? 0) + 1));
+  base.forEach((n, i) => reps[i] && total.set(n, (total.get(n) ?? 0) + 1));
   const seen = new Map<string, number>();
+  const named = new Map<string, string>();
   const out = new Map<string, string>();
   board.items.forEach((it, i) => {
+    const g = key(it, i);
+    if (!reps[i]) {
+      out.set(it.id, named.get(g) ?? base[i]);
+      return;
+    }
     const n = base[i];
     const k = (seen.get(n) ?? 0) + 1;
     seen.set(n, k);
-    out.set(it.id, (total.get(n) ?? 0) > 1 ? `${n} ${k}` : n);
+    const name = (total.get(n) ?? 0) > 1 ? `${n} ${k}` : n;
+    named.set(g, name);
+    out.set(it.id, name);
   });
   return out;
 }

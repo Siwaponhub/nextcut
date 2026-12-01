@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { createBoard, createItem, patchItem } from "./board";
+import { addLinked, boardPieces, canLink, duplicateLinked, groupOf, pieceAt, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./linked";
+import type { Board, FrameItem } from "./types";
+
+const strips = () => createBoard("strips-2x4"); // ตัดแนวตั้งกลาง → 2 ใบ
+const cards = () => createBoard("cards-2x2"); // 4 ใบ
+const sticker = (b: Board, x: number, y: number) => ({ ...createItem(b, { kind: "sticker", assetId: "star" }), x, y });
+
+describe("ใบที่ได้หลังตัด", () => {
+  it("สองแถบ = 2 ใบซ้าย/ขวา · การ์ดจิ๋ว = 4 ใบ · ไม่มีเส้นตัด = 1 ใบ", () => {
+    const p = boardPieces(strips());
+    expect(p).toHaveLength(2);
+    expect(p[0].x).toBe(0);
+    expect(p[1].x).toBe(p[0].w);
+    expect(boardPieces(cards())).toHaveLength(4);
+    expect(boardPieces(createBoard("grid-2x2"))).toHaveLength(1);
+    expect(canLink(strips())).toBe(true);
+    expect(canLink(createBoard("grid-2x2"))).toBe(false);
+  });
+  it("หาใบจากจุด", () => {
+    const p = boardPieces(strips());
+    expect(pieceAt(p, 10, 10)).toBe(0);
+    expect(pieceAt(p, p[1].x + 5, 10)).toBe(1);
+  });
+});
+
+describe("แต่งเหมือนกันทุกใบ", () => {
+  it("ใส่ชิ้นในใบซ้าย → ได้สำเนาในใบขวาตำแหน่งเดียวกัน · ผูกกลุ่มเดียวกัน", () => {
+    const b0 = strips();
+    const { board, id } = addLinked(b0, sticker(b0, 40, 60));
+    const g = groupOf(board, id);
+    expect(g).toHaveLength(2);
+    const w = boardPieces(board)[0].w;
+    const other = g.find((x) => x.id !== id)!;
+    expect(other.x).toBeCloseTo(40 + w);
+    expect(other.y).toBeCloseTo(60);
+    expect(board.items[board.items.length - 1].id).toBe(id);
+  });
+  it("การ์ดจิ๋ว 4 ใบ: ได้ 4 ชิ้น", () => {
+    const b0 = cards();
+    const { board, id } = addLinked(b0, sticker(b0, 20, 20));
+    expect(groupOf(board, id)).toHaveLength(4);
+  });
+  it("ปิดสวิตช์ = ชิ้นเดี่ยว", () => {
+    const b0 = { ...strips(), linkNew: false };
+    const { board, id } = addLinked(b0, sticker(b0, 40, 60));
+    expect(groupOf(board, id)).toHaveLength(1);
+  });
+  it("เลื่อน/ขยาย/หมุนชิ้นไหนก็ได้ สำเนาตามทุกใบ", () => {
+    const b0 = strips();
+    const r = addLinked(b0, sticker(b0, 40, 60));
+    const other = groupOf(r.board, r.id).find((x) => x.id !== r.id)!;
+    const b = transformLinked(r.board, other.id, { x: other.x + 10, y: 90, s: 1.5, rot: 20 });
+    const src = b.items.find((x) => x.id === r.id)!;
+    expect(src).toMatchObject({ x: 50, y: 90, s: 1.5, rot: 20 });
+  });
+  it("แก้ข้อความ/สี ซิงก์ แต่รูปในกรอบไม่คัดลอก", () => {
+    const b0 = strips();
+    const frame = { ...createItem(b0, { kind: "polaroid" }), x: 40, y: 60 };
+    const r = addLinked(b0, frame);
+    const other = groupOf(r.board, r.id).find((x) => x.id !== r.id)!;
+    let b = patchItem(r.board, r.id, { color: "#ff0000", photos: ["p1"] } as never);
+    b = syncLinked(b, r.id);
+    const o = b.items.find((x) => x.id === other.id) as FrameItem;
+    expect(o.color).toBe("#ff0000");
+    expect(o.photos).toEqual([null]);
+  });
+  it("ลบ / ขึ้นหน้า / ทำซ้ำ ทั้งกลุ่ม", () => {
+    const b0 = strips();
+    const r = addLinked(b0, sticker(b0, 40, 60));
+    const b1 = addLinked(r.board, sticker(r.board, 30, 30)).board;
+    expect(removeLinked(b1, r.id).items.filter((x) => x.kind === "sticker")).toHaveLength(2);
+    const front = reorderLinked(b1, r.id, "front");
+    expect(front.items.slice(-2).every((x) => x.link?.group === r.board.items.find((y) => y.id === r.id)!.link!.group)).toBe(true);
+    const d = duplicateLinked(b1, r.id);
+    expect(d.newId).not.toBeNull();
+    expect(groupOf(d.board, d.newId!)).toHaveLength(2);
+    expect(groupOf(d.board, d.newId!)[0].link!.group).not.toBe(groupOf(d.board, r.id)[0].link!.group);
+  });
+  it("แยกชิ้นนี้: ชิ้นที่เหลือคนเดียวก็หลุดกลุ่ม", () => {
+    const b0 = strips();
+    const r = addLinked(b0, sticker(b0, 40, 60));
+    const b = unlinkItem(r.board, r.id);
+    expect(b.items.filter((x) => x.kind === "sticker").every((x) => !x.link)).toBe(true);
+  });
+});

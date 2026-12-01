@@ -7,14 +7,10 @@ import { exportBoardJpeg, exportBoardPng, exportFileName, saveOrShare } from "./
 import { getSticker } from "./canvas/builtin";
 import type { PhotoMap } from "./canvas/draw";
 import {
-  addItem,
-  applyTransform,
-  bringToFront,
   createBoard,
   createItem,
   createScrapbook,
   crossesCut,
-  duplicateItem,
   fillFrame,
   fillPhotos,
   frameCells,
@@ -28,8 +24,6 @@ import {
   patchItem,
   photoCapacity,
   referencedPhotoIds,
-  removeItem,
-  sendToBack,
   setFrameFit,
   setFramePhoto,
   setSlotFit,
@@ -47,6 +41,7 @@ import { loadBoard, loadDesigns, loadPhotoBlobs, pruneOldSessions, prunePhotos, 
 import { clampCopies, designNumber, designTotals, upsertDesign, type Design } from "./model/designs";
 import { printBill } from "@/features/access/model";
 import { MyDesigns } from "./ui/MyDesigns";
+import { addLinked, canLink, duplicateLinked, groupOf, linkingOn, removeLinked, reorderLinked, syncLinked, transformLinked, unlinkItem } from "./model/linked";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
 import { CatMascot, PawLoader } from "./ui/CatMascot";
@@ -290,14 +285,15 @@ export default function BoothApp() {
   const onItemAction = (a: ItemAction) => {
     if (!selected) return;
     if (a === "done") return select(null);
-    if (a === "front") change((b) => bringToFront(b, selected.id));
-    else if (a === "back") change((b) => sendToBack(b, selected.id));
+    // ชิ้นที่ผูกกัน (แบบตัดแบ่ง): ทำกับทั้งกลุ่ม
+    if (a === "front") change((b) => reorderLinked(b, selected.id, "front"));
+    else if (a === "back") change((b) => reorderLinked(b, selected.id, "back"));
     else if (a === "delete") {
       haptic("remove");
-      change((b) => removeItem(b, selected.id));
+      change((b) => removeLinked(b, selected.id));
       select(null);
     } else if (a === "duplicate") {
-      const r = duplicateItem(board, selected.id);
+      const r = duplicateLinked(board, selected.id);
       change(() => r.board);
       setSelectedId(r.newId);
     }
@@ -308,7 +304,8 @@ export default function BoothApp() {
     const init =
       e.init.kind === "text" ? { ...e.init, ...lastText } : e.init.kind === "label" ? { ...e.init, font: lastLabel.font } : e.init;
     const item = createItem(board, init);
-    change((b) => addItem(b, item));
+    // แบบตัดแบ่ง + สวิตช์เปิด: ได้สำเนาผูกกันในทุกใบ
+    change((b) => addLinked(b, item).board);
     haptic("add");
     setRecent((r) => pushRecent(r, e.key));
     select(item.id);
@@ -319,7 +316,7 @@ export default function BoothApp() {
   /** แก้จากแผ่นพิมพ์: ทุกการเปลี่ยนรวมเป็นย้อนกลับครั้งเดียวตอนกด "เสร็จ" */
   const onTextChange = useCallback(
     (id: string, kind: Item["kind"], p: TextPatch) => {
-      live((b) => patchItem(b, id, p as Partial<Item>));
+      live((b) => syncLinked(patchItem(b, id, p as Partial<Item>), id));
       if (kind === "text" && (p.font || p.color || p.outline !== undefined))
         setLastText((l) => ({ font: p.font ?? l.font, color: p.color ?? l.color, outline: p.outline ?? l.outline }));
       if (kind === "label" && (p.font || p.fill)) setLastLabel((l) => ({ font: p.font ?? l.font, fill: p.fill ?? l.fill, ink: p.ink ?? l.ink }));
@@ -695,6 +692,7 @@ export default function BoothApp() {
     />
   );
 
+  const designText = `${designNumber(designs, designId)}${session.plan.designQuota !== null ? `/${session.plan.designQuota}` : ""}`;
   const frameCell = selected && frameTarget?.id === selected.id ? frameTarget.cell : null;
   const frameTabs =
     selected && isFrame(selected) ? (
@@ -713,7 +711,18 @@ export default function BoothApp() {
   if (effectivePanel === "layers") {
     side = <LayersPanel items={board.items} names={names} photos={photos} selectedId={selectedId} onSelect={(id) => select(id)} onClose={() => setPanel("none")} />;
   } else if (effectivePanel === "tray") {
-    side = <Tray tabs={trayTabs} recent={recent} revision={library.revision} onPick={onTrayPick} onClose={wide ? undefined : () => setPanel("none")} full={!wide} />;
+    side = (
+      <Tray
+        tabs={trayTabs}
+        recent={recent}
+        revision={library.revision}
+        onPick={onTrayPick}
+        onClose={wide ? undefined : () => setPanel("none")}
+        full={!wide}
+        linkAll={canLink(board) ? linkingOn(board) : undefined}
+        onLinkAll={() => change((b) => ({ ...b, linkNew: !linkingOn(b) }))}
+      />
+    );
   } else if (effectivePanel === "bg") {
     side = (
       <BackgroundPicker
@@ -735,7 +744,7 @@ export default function BoothApp() {
         onDone={() => {
           settle();
           // ลบข้อความจนว่าง = เอาชิ้นออก
-          if (!selected.text.trim()) change((b) => removeItem(b, id));
+          if (!selected.text.trim()) change((b) => removeLinked(b, id));
           setPanel("none");
         }}
       />
@@ -785,7 +794,9 @@ export default function BoothApp() {
           name={names.get(selected.id) ?? ""}
           photos={photos}
           strip={strip}
-          onChange={(t) => live((b) => applyTransform(b, selected.id, t))}
+          onChange={(t) => live((b) => transformLinked(b, selected.id, t))}
+          linkedCount={selected.link ? groupOf(board, selected.id).length : 0}
+          onUnlink={selected.link ? () => change((b) => unlinkItem(b, selected.id)) : undefined}
           onGestureEnd={settle}
           onAction={onItemAction}
           onAddPhotos={isFrame(selected) ? () => pickInto({ frameId: selected.id }) : undefined}
@@ -797,7 +808,7 @@ export default function BoothApp() {
   } else {
     side = (
       <>
-        <p className={s.hintLine}>แตะชิ้นหรือช่องรูปบนบอร์ดเพื่อปรับด้วยแพด</p>
+        <p className={s.hintLine}>แบบที่ {designText} · แตะชิ้นหรือช่องรูปบนบอร์ดเพื่อปรับด้วยแพด</p>
         <nav className={s.dock} aria-label="เครื่องมือ">
           <button type="button" onClick={() => setPanel("tray")}>
             <Icon d={["M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1z", "M14 20v-4a2 2 0 0 1 2-2h4"]} />
@@ -841,10 +852,12 @@ export default function BoothApp() {
         </button>
         <span className={s.spacer} />
         {remaining && <span className={s.badge}>เหลือ {remaining}</span>}
-        <span className={s.badge}>
-          แบบที่ {designNumber(designs, designId)}
-          {session.plan.designQuota !== null ? `/${session.plan.designQuota}` : ""}
-        </span>
+        {/* จอแคบ: แถบบนเต็มแล้ว (ปุ่มเสร็จต้องเห็นเสมอ) · บอกแบบที่ k/N ในบรรทัดคำแนะนำแทน */}
+        {wide && (
+          <span className={`${s.badge} ${s.nowrap}`} title="แบบที่กำลังแต่ง">
+            แบบที่ {designText}
+          </span>
+        )}
         <button
           type="button"
           className={s.pillBtn}
