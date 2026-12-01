@@ -5,6 +5,7 @@ import { drawItem, type PhotoMap } from "../canvas/draw";
 import { readFonts, useFontsReady } from "../canvas/BoardCanvas";
 import { gestureTransform, PAD_SPEED, startGesture, wheelTransform, type Gesture } from "../model/pad";
 import type { Item, Point, Transform } from "../model/types";
+import { Icon } from "./icons";
 import s from "./panel.module.css";
 
 const PROXY_BOX = 110;
@@ -139,11 +140,12 @@ export function ItemPanel({
           ปรับ{name}
           {linkedCount > 1 && <span className={s.linkBadge}> ×{linkedCount}</span>}
         </span>
-        <button type="button" className={s.chip} aria-pressed={fine} onClick={() => setFine(true)}>
-          ละเอียด
+        {/* ความไวของแพด: เต่า = ละเอียด · กระต่าย = เร็ว */}
+        <button type="button" className={`${s.chip} ${s.iconChip}`} aria-pressed={fine} onClick={() => setFine(true)} aria-label="ละเอียด (ขยับช้า)" title="ละเอียด">
+          🐢
         </button>
-        <button type="button" className={s.chip} aria-pressed={!fine} onClick={() => setFine(false)}>
-          เร็ว
+        <button type="button" className={`${s.chip} ${s.iconChip}`} aria-pressed={!fine} onClick={() => setFine(false)} aria-label="เร็ว (ขยับไว)" title="เร็ว">
+          🐇
         </button>
       </div>
       {pieceMap}
@@ -175,30 +177,30 @@ export function ItemPanel({
 
       <div className={s.actions}>
         {onAddPhotos && (
-          <button type="button" className={s.accent} onClick={onAddPhotos}>
-            ใส่รูป
+          <button type="button" className={s.accent} onClick={onAddPhotos} aria-label="ใส่รูป" title="ใส่รูป">
+            <Icon name="imagePlus" />
           </button>
         )}
         {onEditText && (
-          <button type="button" className={s.accent} onClick={onEditText}>
-            แก้ข้อความ
+          <button type="button" className={s.accent} onClick={onEditText} aria-label="แก้ข้อความ" title="แก้ข้อความ">
+            <Icon name="pencil" />
           </button>
         )}
 
-        <button type="button" onClick={() => onAction("front")}>
-          ขึ้นหน้า
+        <button type="button" onClick={() => onAction("front")} aria-label="ขึ้นหน้า" title="ขึ้นหน้า">
+          <Icon name="front" />
         </button>
-        <button type="button" onClick={() => onAction("back")}>
-          ลงหลัง
+        <button type="button" onClick={() => onAction("back")} aria-label="ลงหลัง" title="ลงหลัง">
+          <Icon name="back" />
         </button>
-        <button type="button" onClick={() => onAction("duplicate")}>
-          ทำซ้ำ
+        <button type="button" onClick={() => onAction("duplicate")} aria-label="ทำซ้ำ" title="ทำซ้ำ">
+          <Icon name="copy" />
         </button>
-        <button type="button" onClick={() => onAction("delete")}>
-          ลบ
+        <button type="button" onClick={() => onAction("delete")} aria-label="ลบ" title="ลบ">
+          <Icon name="trash" />
         </button>
-        <button type="button" className={s.done} onClick={() => onAction("done")}>
-          เรียบร้อย
+        <button type="button" className={s.done} onClick={() => onAction("done")} aria-label="เรียบร้อย" title="เรียบร้อย">
+          <Icon name="check" size={26} />
         </button>
       </div>
     </section>

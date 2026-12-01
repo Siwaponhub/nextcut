@@ -684,3 +684,36 @@
   accent-color: var(--b-accent);
   min-height: 32px;
 }
+
+/* ปุ่มสัญลักษณ์ (ชื่ออยู่ที่ aria-label) */
+.iconChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 18px;
+  line-height: 1;
+}
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.recentIcon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--b-ink-2);
+}
+.tileAa {
+  font: 700 22px/1 var(--font-booth-head), sans-serif;
+  color: var(--b-ink);
+}
+.trayFull .tileAa {
+  font-size: 28px;
+}
+.stripAll {
+  display: inline-grid;
+  place-items: center;
+}

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { LibraryAsset } from "@/features/library/types";
 import { BACKGROUNDS } from "../canvas/builtin";
+import { Icon } from "./icons";
 import s from "./panel.module.css";
 
 /** ตัวอย่างลายในปุ่มเลือก */
@@ -49,8 +50,8 @@ export function BackgroundPicker({
     <section className={s.panel} aria-label="พื้นหลัง">
       <div className={s.head}>
         <span className={s.title}>พื้นหลัง</span>
-        <button type="button" className={s.chip} onClick={onClose}>
-          ปิด
+        <button type="button" className={`${s.chip} ${s.iconChip}`} onClick={onClose} aria-label="ปิด" title="ปิด">
+          <Icon name="close" />
         </button>
       </div>
       <div className={s.trayGrid}>

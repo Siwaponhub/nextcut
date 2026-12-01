@@ -268,18 +268,21 @@ function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o:
   const fx = fxColor(it);
   const pad = size * (0.25 + stylePad(style));
   const maxW = Math.max(1, it.w - pad * 2);
-  ctx.textAlign = "center";
+  // จัดกึ่งกลางเอง (textAlign "left" + วัดความกว้าง) และบีบเองด้วย scale: Safari บน iPhone วาด
+  // textAlign "center" + maxWidth เพี้ยน (ข้อความไปเริ่มที่กลางกล่อง)
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = fontCss(o, it.font, size);
   ctx.lineJoin = "round";
   const px = o.pxPerUnit * it.s;
 
-  const back = (t: string, x: number, y: number, mw?: number) => {
+  /** ชั้นหลังของข้อความที่เริ่มที่ x (ขอบซ้าย) กว้าง tw */
+  const back = (t: string, x: number, y: number, tw: number) => {
     switch (style) {
       case "outline":
         ctx.strokeStyle = fx;
         ctx.lineWidth = size * 0.17;
-        ctx.strokeText(t, x, y, mw);
+        ctx.strokeText(t, x, y);
         break;
       case "sticker":
         ctx.save();
@@ -288,35 +291,44 @@ function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o:
         ctx.shadowOffsetY = size * 0.05 * px;
         ctx.strokeStyle = fx;
         ctx.lineWidth = size * 0.34;
-        ctx.strokeText(t, x, y, mw);
+        ctx.strokeText(t, x, y);
         ctx.restore();
         break;
       case "pop":
         ctx.fillStyle = fx;
-        for (let k = 3; k >= 1; k--) ctx.fillText(t, x + k * size * 0.035, y + k * size * 0.035, mw);
+        for (let k = 3; k >= 1; k--) ctx.fillText(t, x + k * size * 0.035, y + k * size * 0.035);
         break;
-      case "marker": {
-        const tw = Math.min(ctx.measureText(t).width, mw ?? Infinity);
+      case "marker":
         ctx.fillStyle = fx;
         ctx.beginPath();
-        ctx.roundRect(x - tw / 2 - size * 0.12, y - size * 0.02, tw + size * 0.24, size * 0.46, size * 0.1);
+        ctx.roundRect(x - size * 0.12, y - size * 0.02, tw + size * 0.24, size * 0.46, size * 0.1);
         ctx.fill();
         break;
-      }
       case "glow":
         ctx.save();
         ctx.shadowColor = fx;
         ctx.shadowBlur = size * 0.45 * px;
         ctx.fillStyle = fx;
-        ctx.fillText(t, x, y, mw);
-        ctx.fillText(t, x, y, mw);
+        ctx.fillText(t, x, y);
+        ctx.fillText(t, x, y);
         ctx.restore();
         break;
     }
   };
-  const front = (t: string, x: number, y: number, mw?: number) => {
+  const front = (t: string, x: number, y: number) => {
     ctx.fillStyle = it.color;
-    ctx.fillText(t, x, y, mw);
+    ctx.fillText(t, x, y);
+  };
+  /** วาดข้อความกึ่งกลางที่ (cx, y) · กว้างเกิน mw = บีบแนวนอน */
+  const run = (layer: "back" | "front", t: string, cx: number, y: number, mw = Infinity) => {
+    const tw = ctx.measureText(t).width;
+    const k = tw > mw ? mw / tw : 1;
+    ctx.save();
+    ctx.translate(cx, y);
+    if (k < 1) ctx.scale(k, 1);
+    if (layer === "back") back(t, -tw / 2, 0, tw);
+    else front(t, -tw / 2, 0);
+    ctx.restore();
   };
 
   if (it.curve && canCurve(it.text)) {
@@ -329,7 +341,7 @@ function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o:
       const sgn = Math.sign(a);
       const R = W / A;
       const cyc = (R * (1 + Math.cos(A / 2))) / 2;
-      const place = (fn: typeof back) => {
+      const place = (layer: "back" | "front") => {
         let cum = 0;
         chars.forEach((c, i) => {
           const th = -A / 2 + (cum + widths[i] / 2) / R;
@@ -337,20 +349,20 @@ function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o:
           ctx.save();
           ctx.translate(R * Math.sin(th), sgn * (cyc - R * Math.cos(th)));
           ctx.rotate(sgn * th);
-          fn(c, 0, 0);
+          run(layer, c, 0, 0);
           ctx.restore();
         });
       };
-      place(back);
-      place(front);
+      place("back");
+      place("front");
       return;
     }
   }
   const lines = it.text.split("\n");
   const lh = size * LINE_HEIGHT;
   const ys = lines.map((_, i) => (i - (lines.length - 1) / 2) * lh);
-  lines.forEach((line, i) => back(line, 0, ys[i], maxW));
-  lines.forEach((line, i) => front(line, 0, ys[i], maxW));
+  lines.forEach((line, i) => run("back", line, 0, ys[i], maxW));
+  lines.forEach((line, i) => run("front", line, 0, ys[i], maxW));
 }
 
 const BEAD_COLORS = ["#FFFFFF", "#FFD6E0", "#CFE9FF", "#FFF1B8", "#DDF4E9"];

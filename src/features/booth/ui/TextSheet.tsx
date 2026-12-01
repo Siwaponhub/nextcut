@@ -79,7 +79,10 @@ export function TextSheet({
     if (!el) return;
     let alive = true;
     const f = readFonts(el);
-    void loadFontIds(f, font ? [font] : []).then(() => {
+    // วัดแม้โหลดฟอนต์ไม่สำเร็จ (กล่องไม่ค้างขนาดเดิม)
+    void loadFontIds(f, font ? [font] : [])
+      .catch(() => undefined)
+      .then(() => {
       if (!alive) return;
       const box = textBox("text", text, { h, size, style, curve }, measurer(f, font));
       if (Math.abs(box.w - w) > 0.5 || Math.abs(box.h - h) > 0.5) onChange({ w: box.w, h: box.h });

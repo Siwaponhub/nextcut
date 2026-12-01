@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import type { PhotoMap, PhotoSource } from "../canvas/draw";
 import { fitGesture, photoPlacement, startFitGesture, wheelFit, type FitGesture } from "../model/photoFit";
 import type { PhotoFit, PhotoSlot, Point } from "../model/types";
+import { Icon } from "./icons";
 import s from "./panel.module.css";
 
 const VIEW = { w: 300, h: 170 };
@@ -192,24 +193,26 @@ export function SlotPanel({
                 onGestureEnd?.();
               }}
               disabled={!slot.fit.rot && slot.fit.zoom === 1 && !slot.fit.panX && !slot.fit.panY}
+              aria-label="ตั้งตรง (คืนตำแหน่งรูป)"
+              title="ตั้งตรง"
             >
-              ตั้งตรง
+              <Icon name="reset" />
             </button>
-            <button type="button" onClick={onPick}>
-              เปลี่ยนรูป
+            <button type="button" onClick={onPick} aria-label="เปลี่ยนรูป" title="เปลี่ยนรูป">
+              <Icon name="image" />
             </button>
             {onSwap && (
-              <button type="button" onClick={onSwap}>
-                สลับช่อง
+              <button type="button" onClick={onSwap} aria-label="สลับช่อง" title="สลับช่อง">
+                <Icon name="swap" />
               </button>
             )}
-            <button type="button" onClick={onRemove}>
-              เอารูปออก
+            <button type="button" onClick={onRemove} aria-label="เอารูปออก" title="เอารูปออก">
+              <Icon name="imageOff" />
             </button>
           </>
         )}
-        <button type="button" className={s.done} onClick={onDone}>
-          เรียบร้อย
+        <button type="button" className={s.done} onClick={onDone} aria-label="เรียบร้อย" title="เรียบร้อย">
+          <Icon name="check" size={26} />
         </button>
       </div>
     </section>

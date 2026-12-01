@@ -6,6 +6,7 @@ import { createBoard, createItem } from "../model/board";
 import type { Item } from "../model/types";
 import { ItemThumb } from "./ItemThumb";
 import { entryIndex, type TrayEntry, type TrayTab, tabCover } from "./trayCatalog";
+import { Icon } from "./icons";
 import s from "./panel.module.css";
 
 const EMPTY_PHOTOS: PhotoMap = new Map();
@@ -99,19 +100,21 @@ export function Tray({
           </button>
         )}
         {onClose && (
-          <button type="button" className={s.chip} onClick={onClose}>
-            ปิด
+          <button type="button" className={`${s.chip} ${s.iconChip}`} onClick={onClose} aria-label="ปิด" title="ปิด">
+            <Icon name="close" />
           </button>
         )}
       </div>
 
       <div className={s.recentRow}>
-        <span className={s.sub}>ใช้ล่าสุด</span>
+        <span className={s.recentIcon} aria-label="ใช้ล่าสุด" title="ใช้ล่าสุด" role="img">
+          <Icon name="clock" size={20} />
+        </span>
         {recentEntries.length ? (
           <div className={s.strip}>
             {recentEntries.map((e) => (
               <button key={e.key} type="button" className={s.stripThumb} aria-label={e.name} onClick={() => onPick(e)}>
-                <ItemThumb item={previews.get(e.key)!} photos={EMPTY_PHOTOS} size={30} revision={revision} />
+                {e.init.kind === "text" ? <span className={s.tabAa}>Aa</span> : <ItemThumb item={previews.get(e.key)!} photos={EMPTY_PHOTOS} size={30} revision={revision} />}
               </button>
             ))}
           </div>
@@ -152,7 +155,11 @@ export function Tray({
         {current.entries.map((e) => (
           <button key={e.key} type="button" className={s.tile} onClick={() => onPick(e)} aria-label={showName(e) ? undefined : e.name}>
             <span className={s.tileBox}>
-              <ItemThumb item={previews.get(e.key)!} photos={EMPTY_PHOTOS} size={full ? 60 : 46} revision={revision} />
+              {e.init.kind === "text" ? (
+                <span className={s.tileAa}>+Aa</span>
+              ) : (
+                <ItemThumb item={previews.get(e.key)!} photos={EMPTY_PHOTOS} size={full ? 60 : 46} revision={revision} />
+              )}
             </span>
             {showName(e) && <span className={s.tileName}>{e.name}</span>}
           </button>

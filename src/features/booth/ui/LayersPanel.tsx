@@ -5,6 +5,7 @@ import type { Item } from "../model/types";
 import { displayItems, sameGroup } from "../model/linked";
 import { ItemThumb } from "./ItemThumb";
 import { CatMascot } from "./CatMascot";
+import { Icon } from "./icons";
 import s from "./panel.module.css";
 
 /**
@@ -32,8 +33,8 @@ export function LayersPanel({
     <section className={s.panel} aria-label="ชิ้นบนบอร์ด">
       <div className={s.head}>
         <span className={s.title}>ชิ้นบนบอร์ด ({items.length})</span>
-        <button type="button" className={s.chip} onClick={onClose}>
-          ปิด
+        <button type="button" className={`${s.chip} ${s.iconChip}`} onClick={onClose} aria-label="ปิด" title="ปิด">
+          <Icon name="close" />
         </button>
       </div>
       <p className={s.sub}>เรียงจากชั้นบนสุด แตะเพื่อเลือก ชิ้นเล็กหรือถูกบังก็เลือกได้</p>
@@ -94,8 +95,8 @@ export function ThumbStrip({
           <ItemThumb item={it} photos={photos} size={30} />
         </button>
       ))}
-      <button type="button" className={s.stripAll} onClick={onAll}>
-        ทั้งหมด
+      <button type="button" className={s.stripAll} onClick={onAll} aria-label="ชิ้นทั้งหมด" title="ชิ้นทั้งหมด">
+        <Icon name="layers" />
       </button>
     </div>
   );
