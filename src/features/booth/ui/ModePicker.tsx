@@ -14,12 +14,13 @@ const MODES: { id: BoothMode; name: string; note: string }[] = [
 ];
 
 /** หน้าเลือกประเภท (PHOTOBOOTH_PLAN.md ข้อ 27): Photobooth (แบบมีช่องตายตัว) / Scrapbook frame (คอลลาจ) */
-export function ModePicker({ enabled, onPick, note }: { enabled: BoothMode[]; onPick: (m: BoothMode) => void; note?: string }) {
+export function ModePicker({ enabled, onPick, note, guestName }: { enabled: BoothMode[]; onPick: (m: BoothMode) => void; note?: string; guestName?: string }) {
   const previews = useMemo(() => ({ photobooth: createBoard("strips-2x4", "cream"), scrapbook: createScrapbook("portrait", "instax3") }), []);
   return (
     <div className={f.screen}>
       <header className={f.head}>
         <div>
+          {guestName && <p className={f.sub}>สวัสดี {guestName}</p>}
           <h1 className={f.h1}>อยากแต่งแบบไหน</h1>
           <p className={f.sub}>{note ?? "รูป 4×6 นิ้ว · เปลี่ยนใจทีหลังได้"}</p>
         </div>

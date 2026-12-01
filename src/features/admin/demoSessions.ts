@@ -11,7 +11,8 @@ export function demoSessions(now = Date.now()): SessionRecord[] {
     {
       ...base,
       token: "demo-c",
-      label: "คิว 2 · กลุ่มเพื่อนชื่อยาวมาก ๆ",
+      label: "คิว 2",
+      guestName: "กลุ่มเพื่อนชื่อยาวมาก ๆ",
       status: "open",
       createdAt: now - 25 * min,
       openedAt: now - 25 * min,

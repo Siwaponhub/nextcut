@@ -6,6 +6,8 @@ import {
   quotaLeft,
   validPlan,
   canCloseNow,
+  cleanGuestName,
+  displayName,
   formatDuration,
   isValidToken,
   newToken,
@@ -131,5 +133,17 @@ describe("แพ็ก session: โควตาแบบ + ปริ้นเพ
     expect(validPlan({ ...plan, designQuota: 0 })).toBe(false);
     expect(validPlan({ ...plan, includedPrints: 1.5 })).toBe(false);
     expect(validPlan({ ...plan, extraPrintPrice: -1 })).toBe(false);
+  });
+});
+
+describe("ชื่อเล่นลูกค้า", () => {
+  it("ตัดช่องว่าง/อักขระควบคุม และนับสระไทยรวมกับพยัญชนะ", () => {
+    expect(cleanGuestName("  มายด์ \n  จัง\u200b ")).toBe("มายด์ จัง");
+    expect(cleanGuestName("น้ำ".repeat(30))).toBe("น้ำ".repeat(20));
+    expect(cleanGuestName("   ")).toBe("");
+  });
+  it("แสดงเป็น คิว · ชื่อเล่น", () => {
+    expect(displayName({ label: "คิว 3", guestName: "มายด์" })).toBe("คิว 3 · มายด์");
+    expect(displayName({ label: "คิว 3" })).toBe("คิว 3");
   });
 });

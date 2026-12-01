@@ -506,6 +506,7 @@ export default function BoothApp() {
         <ModePicker
           enabled={enabledModes}
           onPick={goMode}
+          guestName={session.guestName}
           note={
             session.plan.designQuota === null
               ? "ทำได้ไม่จำกัด · ผสม Photobooth / Scrapbook ได้"

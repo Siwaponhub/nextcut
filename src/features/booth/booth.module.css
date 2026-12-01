@@ -235,6 +235,35 @@
   justify-content: center;
   text-decoration: none;
 }
+.nameField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.nameField small {
+  font-weight: 400;
+  color: var(--b-ink-2);
+}
+.nameField input {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 2px solid var(--b-ink);
+  background: #fff;
+  color: var(--b-ink);
+  font: inherit;
+  font-size: 16px; /* 16px ขึ้นไป: iPhone ไม่ซูมหน้าเองตอนแตะช่อง */
+  font-weight: 400;
+  box-sizing: border-box;
+  width: 100%;
+}
+.nameField input:focus-visible {
+  outline: 3px solid var(--b-accent, #ff8fab);
+  outline-offset: 1px;
+}
+
 .fine {
   margin: 0;
   color: var(--b-ink-2);

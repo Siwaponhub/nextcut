@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { browserName, detectBrowser, externalOpenUrl, openSteps } from "./browserHint";
 import s from "@/features/booth/booth.module.css";
 import { CatMascot, PawLoader } from "@/features/booth/ui/CatMascot";
+import { GUEST_NAME_MAX } from "./model";
 
 const APP_NAME: Record<string, string> = {
   line: "LINE",
@@ -17,7 +18,7 @@ const APP_NAME: Record<string, string> = {
  * หน้าต้อนรับก่อนผูกเครื่อง: แนะนำให้เปิดใน Safari (iPhone) / Chrome (Android) ก่อนกดเริ่ม
  * เพราะ session ผูกกับที่เก็บข้อมูลของแอปที่กดเริ่ม ถ้าเริ่มในแอปอื่นแล้วย้ายทีหลังจะเข้าไม่ได้
  */
-export function Welcome({ label, busy, onStart, userAgent }: { label: string; busy: boolean; onStart: () => void; userAgent?: string }) {
+export function Welcome({ label, busy, onStart, userAgent }: { label: string; busy: boolean; onStart: (guestName: string) => void; userAgent?: string }) {
   const ctx = useMemo(() => detectBrowser(userAgent ?? navigator.userAgent), [userAgent]);
   const href = typeof window !== "undefined" ? window.location.href : "";
   const openUrl = externalOpenUrl(ctx, href);
@@ -25,6 +26,7 @@ export function Welcome({ label, busy, onStart, userAgent }: { label: string; bu
   const b = browserName(ctx.os);
   const inApp = ctx.openedIn !== "browser";
   const [copied, setCopied] = useState(false);
+  const [name, setName] = useState("");
 
   const copy = async () => {
     try {
@@ -67,7 +69,25 @@ export function Welcome({ label, busy, onStart, userAgent }: { label: string; bu
           </button>
         )}
 
-        <button type="button" className={`${s.btn} ${inApp ? "" : s.primary}`} onClick={onStart} disabled={busy} autoFocus={!inApp}>
+        {/* ชื่อเล่น (ไม่บังคับ): ให้ร้านเรียกถูกคนตอนรับรูป */}
+        <label className={s.nameField}>
+          <span>
+            ชื่อเล่น <small>(ไม่ใส่ก็ได้)</small>
+          </span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={GUEST_NAME_MAX * 3}
+            placeholder="ให้ร้านเรียกตอนรับรูป"
+            autoComplete="nickname"
+            enterKeyHint="go"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !busy) onStart(name);
+            }}
+          />
+        </label>
+
+        <button type="button" className={`${s.btn} ${inApp ? "" : s.primary}`} onClick={() => onStart(name)} disabled={busy}>
           {busy ? (
             <>
               <PawLoader /> กำลังเริ่ม…

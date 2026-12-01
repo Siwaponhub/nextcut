@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   adminView,
   canCloseNow,
+  displayName,
   formatClock,
   formatDuration,
   nextLabel,
@@ -33,6 +34,7 @@ import {
   requestClose,
   saveShopConfig,
   setDesignQuota,
+  setGuestName,
   subscribeSessions,
   subscribeShopConfig,
 } from "@/features/access/repo";
@@ -235,7 +237,7 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
             return (
               <li key={x.token} className={s.item}>
                 <div className={s.itemHead}>
-                  <span className={s.label}>{x.label}</span>
+                  <span className={s.label}>{displayName(x)}</span>
                   <span className={`${s.pill} ${ph.tone}`}>{ph.text}</span>
                   {v.stale && <span className={`${s.pill} ${s.toneDanger}`}>เปิดนานผิดปกติ</span>}
                 </div>
@@ -286,7 +288,19 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
                         </button>
                       )}
                       {/* คำสั่งที่ใช้ไม่บ่อย: รวมในเมนู ⋯ ไม่ให้ปุ่มตกบรรทัดบนมือถือ */}
-                      <MoreMenu label={`คำสั่งอื่นของ ${x.label}`}>
+                      <MoreMenu label={`คำสั่งอื่นของ ${displayName(x)}`}>
+                          {x.claimedBy !== undefined && (
+                            <button
+                              type="button"
+                              disabled={busy[k("name")]}
+                              onClick={() => {
+                                const v = window.prompt(`ชื่อเล่นของ ${x.label} (ว่าง = ลบชื่อ)`, x.guestName ?? "");
+                                if (v !== null) void run(k("name"), () => setGuestName(x.token, v));
+                              }}
+                            >
+                              {x.guestName ? "แก้ชื่อลูกค้า" : "ใส่ชื่อลูกค้า"}
+                            </button>
+                          )}
                           {x.claimedBy !== undefined && (
                             <button type="button" onClick={() => setQrToken(x.token)}>
                               QR
@@ -339,7 +353,7 @@ export function SessionsPage({ onLockedOut, demo }: { onLockedOut: () => void; /
         <ul className={s.closedList}>
           {doneToday.map((x) => (
             <li key={x.token}>
-              <span className={s.label}>{x.label}</span>
+              <span className={s.label}>{displayName(x)}</span>
               <span className={s.muted}>{(x.prints?.designs ?? 0) > 0 ? planText(x) : activityText(x, now)}</span>
               <span className={s.time}>{timeText(x, now)}</span>
               {(x.prints?.designs ?? 0) > 0 && (

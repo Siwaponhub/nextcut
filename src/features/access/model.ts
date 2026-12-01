@@ -17,6 +17,8 @@ export interface SessionActivity {
 export interface SessionRecord {
   token: string;
   label: string;
+  /** ชื่อเล่นที่ลูกค้ากรอกเองตอนกดเริ่ม (ไม่บังคับ) · พนักงานแก้/ลบได้ */
+  guestName?: string;
   status: SessionStatus;
   /** null = ไม่มีกำหนดเวลา (ค่าตั้งต้น) · ถ้าตั้งไว้ เริ่มนับตอนลูกค้าสแกนครั้งแรก */
   durationMin: number | null;
@@ -165,6 +167,21 @@ export function adminView(s: SessionRecord, now: number): AdminView {
     idleMin: idle > IDLE_MS ? Math.floor(idle / 60_000) : null,
     endsAt,
   };
+}
+
+/** ชื่อเล่นยาวสุด (ตัวอักษรที่เห็น ไม่ใช่ code unit: สระ/วรรณยุกต์ไทยนับรวมกับพยัญชนะ) */
+export const GUEST_NAME_MAX = 20;
+
+/** ทำความสะอาดชื่อเล่น: ตัดอักขระควบคุม ยุบช่องว่าง ตัดให้ไม่เกิน GUEST_NAME_MAX ตัว */
+export function cleanGuestName(raw: string): string {
+  const t = raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").replace(/\s+/g, " ").trim();
+  const seg = new Intl.Segmenter("th", { granularity: "grapheme" });
+  return Array.from(seg.segment(t), (x) => x.segment).slice(0, GUEST_NAME_MAX).join("").trim();
+}
+
+/** ชื่อที่แสดงในหลังร้าน: "คิว 3 · มายด์" */
+export function displayName(x: Pick<SessionRecord, "label" | "guestName">): string {
+  return x.guestName ? `${x.label} · ${x.guestName}` : x.label;
 }
 
 /** ชื่อคิวถัดไป: "คิว N" โดย N มากกว่าเลขคิวที่มากที่สุดของวันนี้ 1 */

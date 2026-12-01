@@ -118,12 +118,12 @@ export function SessionGate({ token, children }: { token: string; children: Reac
   //    ไม่จองตอนโหลดหน้า เพราะ iPhone มักเปิดลิงก์จากกล้อง/LINE ในหน้าต่างพรีวิวก่อน แล้วค่อยย้ายไป Safari
   //    ซึ่งเป็นคนละที่เก็บข้อมูล (uid ไม่เหมือนกัน) ถ้าจองตั้งแต่พรีวิว Safari จะเข้าไม่ได้
   const [claimBusy, setClaimBusy] = useState(false);
-  const claim = async () => {
+  const claim = async (guestName: string) => {
     if (!uid || claiming.current) return;
     claiming.current = true;
     setClaimBusy(true);
     try {
-      await claimSession(token, uid);
+      await claimSession(token, uid, guestName);
       // อ่านผลจาก server ทันที ไม่รอ realtime (จองสำเร็จ → เข้าแต่ง · โดนจองไปก่อน → แจ้งว่าใช้กับเครื่องอื่นแล้ว)
       setRecord(await fetchSession(token));
     } catch (e) {
@@ -164,6 +164,7 @@ export function SessionGate({ token, children }: { token: string; children: Reac
     if (!state || !record) return null;
     return {
       label: record.label,
+      guestName: record.guestName,
       endsAt,
       state,
       packId: null,

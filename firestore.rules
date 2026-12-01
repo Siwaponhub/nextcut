@@ -139,10 +139,14 @@ service cloud.firestore {
       allow create: if isStaff() && validNewSession(request.resource.data);
       allow update: if isStaff()
         // 1) จองเครื่อง: เปิดแล้ว ยังไม่มีใครจอง ใส่ uid ของตัวเอง เวลาเป็นเวลา server
+        //    พร้อมชื่อเล่นที่ลูกค้ากรอกเอง (ไม่บังคับ · แอปจำกัด 20 ตัว กฎเผื่อสระ/วรรณยุกต์ไว้ 40)
         || (request.auth != null && resource.data.status == 'open' && !('claimedBy' in resource.data)
-            && changedOnly(['claimedBy', 'claimedAt'])
+            && changedOnly(['claimedBy', 'claimedAt', 'guestName'])
             && request.resource.data.claimedBy == request.auth.uid
-            && request.resource.data.claimedAt == request.time)
+            && request.resource.data.claimedAt == request.time
+            && (!('guestName' in request.resource.data)
+                || (request.resource.data.guestName is string
+                    && request.resource.data.guestName.size() > 0 && request.resource.data.guestName.size() <= 40)))
         // 2) เครื่องลูกค้ารายงานสถานะงาน
         || (ownsSession() && resource.data.status == 'open'
             && changedOnly(['activity']) && validActivity(request.resource.data.activity))

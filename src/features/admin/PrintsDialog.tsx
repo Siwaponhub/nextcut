@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { printBill, type SessionRecord } from "@/features/access/model";
+import { displayName, printBill, type SessionRecord } from "@/features/access/model";
 import { describeError, markPaid, markPrinted, subscribePrints, type PrintRecord } from "@/features/access/repo";
 import { saveHandoff, saveImage } from "@/lib/storage";
 import type { HandoffItem } from "@/lib/printHandoff";
@@ -53,7 +53,7 @@ export function PrintsDialog({ session, onClose }: { session: SessionRecord; onC
     <div className={s.scrim} role="dialog" aria-modal="true" aria-labelledby="prints-title" onClick={onClose}>
       <div className={`${s.dialog} ${s.wideDialog}`} onClick={(e) => e.stopPropagation()}>
         <h2 id="prints-title" className={s.h2}>
-          รูปของ {session.label}
+          รูปของ {displayName(session)}
         </h2>
         <p className={s.muted}>
           ปริ้น {copies} แผ่น · รวมในแพ็ก {Math.min(copies, session.plan.includedPrints)}/{session.plan.includedPrints}

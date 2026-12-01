@@ -19,7 +19,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { describeError, ensureDeviceUser, firestore } from "@/lib/firebase/client";
-import { DEFAULT_SHOP_CONFIG, LEGACY_PLAN, newToken, type SessionPlan, type SessionRecord, type ShopConfig } from "./model";
+import { cleanGuestName, DEFAULT_SHOP_CONFIG, LEGACY_PLAN, newToken, type SessionPlan, type SessionRecord, type ShopConfig } from "./model";
 
 /** อ่าน/เขียน session, เครื่องของร้าน และรหัสร้านใน Firestore (กฎอยู่ใน firestore.rules) */
 
@@ -32,6 +32,7 @@ function toRecord(snap: DocumentSnapshot<DocumentData>): SessionRecord | null {
   return {
     token: snap.id,
     label: String(d.label ?? ""),
+    guestName: typeof d.guestName === "string" && d.guestName ? d.guestName : undefined,
     status: d.status,
     durationMin: typeof d.durationMin === "number" ? d.durationMin : null,
     createdAt: ms(d.createdAt) ?? 0,
@@ -167,6 +168,12 @@ export const cancelCloseRequest = (token: string) => updateDoc(sessionRef(token)
 export const releaseDevice = (token: string) =>
   updateDoc(sessionRef(token), { claimedBy: deleteField(), claimedAt: deleteField(), activity: deleteField(), closeRequestedAt: deleteField() });
 
+/** พนักงานแก้/ลบชื่อเล่นของลูกค้า (ว่าง = ลบ) */
+export function setGuestName(token: string, raw: string) {
+  const name = cleanGuestName(raw);
+  return updateDoc(sessionRef(token), { guestName: name ? name : deleteField() });
+}
+
 /** ต่อเวลา (เฉพาะ session ที่ตั้งเวลา) */
 export const extendSession = (token: string, minutes: number) => updateDoc(sessionRef(token), { durationMin: increment(minutes) });
 
@@ -191,9 +198,10 @@ export function subscribeSession(token: string, onData: (s: SessionRecord | null
  * เขียนครั้งเดียวไม่ต้องอ่านก่อน (เร็วกว่า transaction ~2–3 วิบนมือถือ): กฎ Firestore ยอมให้จองเฉพาะ
  * session ที่เปิดอยู่และยังไม่มีใครจอง สองเครื่องกดพร้อมกัน เครื่องที่สองจึงโดน permission-denied
  */
-export async function claimSession(token: string, uid: string): Promise<boolean> {
+export async function claimSession(token: string, uid: string, guestName = ""): Promise<boolean> {
+  const name = cleanGuestName(guestName);
   try {
-    await updateDoc(sessionRef(token), { claimedBy: uid, claimedAt: serverTimestamp() });
+    await updateDoc(sessionRef(token), { claimedBy: uid, claimedAt: serverTimestamp(), ...(name ? { guestName: name } : {}) });
     return true;
   } catch (e) {
     if ((e as { code?: string }).code === "permission-denied") return false;

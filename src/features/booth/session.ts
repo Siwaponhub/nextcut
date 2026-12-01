@@ -9,6 +9,8 @@ export type BoothSessionState = "active" | "closing" | "ended";
 export interface BoothSession {
   /** ชื่อคิวที่พนักงานตั้ง เช่น "คิว 12" */
   label: string;
+  /** ชื่อเล่นที่ลูกค้ากรอกตอนเริ่ม (ไม่บังคับ) */
+  guestName?: string;
   /** เวลาสิ้นสุด (ms) ถ้าตั้งเวลาไว้ · null = ไม่มีกำหนด (ไม่แสดงเวลา) */
   endsAt: number | null;
   /** closing = พนักงานขอปิด ให้แสดงหน้าต่างให้บันทึก · ended = ล็อกแอป */
