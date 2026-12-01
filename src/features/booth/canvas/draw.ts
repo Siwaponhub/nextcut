@@ -5,7 +5,7 @@ import { fontDef } from "../model/fonts";
 import { graphemes, LABEL_TEXT, LINE_HEIGHT } from "../model/text";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
-import { getBackground, getSticker } from "./builtin";
+import { getBackground } from "./builtin";
 import { libraryAsset, type LoadedAsset } from "./library";
 import { edgePoints } from "./paperEdge";
 import { boardPieces, clipPiece } from "../model/linked";
@@ -218,25 +218,7 @@ function drawSticker(ctx: CanvasRenderingContext2D, it: Item & { kind: "sticker"
     noShadow(ctx);
     return;
   }
-  const st = getSticker(it.assetId);
-  const k = Math.min(it.w, it.h) / 100;
-  ctx.save();
-  ctx.scale(k, k);
-  ctx.translate(-50, -50);
-  st.parts.forEach((p, i) => {
-    const path = new Path2D(p.d);
-    if (i === 0) shadow(ctx, o, st.raised ? 4 : 2.5, st.raised ? 2 : 1.2, st.raised ? 0.28 : 0.2);
-    ctx.fillStyle = p.fill;
-    ctx.fill(path);
-    noShadow(ctx);
-    if (p.stroke) {
-      ctx.strokeStyle = p.stroke;
-      ctx.lineWidth = p.width ?? 3;
-      ctx.lineJoin = "round";
-      ctx.stroke(path);
-    }
-  });
-  ctx.restore();
+  // สติ๊กเกอร์ในแอปเดิม (ลบแล้ว · ร้านนำเข้าเอง): ไม่วาด
 }
 
 function drawLabel(ctx: CanvasRenderingContext2D, it: Item & { kind: "label" }, o: DrawOptions) {

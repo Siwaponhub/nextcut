@@ -139,7 +139,7 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
   const { kind, ...rest } = init;
   switch (kind) {
     case "sticker":
-      return { ...common, kind, assetId: "star", ...rest } as Item;
+      return { ...common, kind, assetId: "", ...rest } as Item;
     case "polaroid":
     case "strip":
       return { ...newFrame(kind), ...pos, ...rest } as Item;
@@ -152,7 +152,7 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
     case "beads":
       return { ...common, kind, text: "BFF♡", ...rest } as Item;
     case "paper":
-      return { ...common, kind, bgId: "dots-pink", edge: "torn", tornSides: { t: true, r: true, b: true, l: true }, seed: Math.floor(Math.random() * 1e6), ...rest } as Item;
+      return { ...common, kind, bgId: "pink", edge: "torn", tornSides: { t: true, r: true, b: true, l: true }, seed: Math.floor(Math.random() * 1e6), ...rest } as Item;
   }
 }
 
@@ -483,7 +483,7 @@ const SCRAP_SPOTS: Record<Exclude<ScrapPreset, "empty" | "two">, Record<Orientat
 
 /** บอร์ดคอลลาจตามแนวและชุดเริ่มต้นที่เลือก (พื้นตารางฟ้า) */
 export function createScrapbook(orientation: Orientation, preset: ScrapPreset): Board {
-  let b = createBoard("collage", "gingham-blue");
+  let b = createBoard("collage", "blue");
   if (orientation !== b.orientation) b = toggleOrientation(b);
   if (preset === "two") return b;
   if (preset === "empty") return { ...b, items: [] };

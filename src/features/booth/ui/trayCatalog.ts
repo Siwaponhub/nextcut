@@ -1,4 +1,4 @@
-import { BACKGROUNDS, CAT_STICKERS, STICKERS } from "../canvas/builtin";
+import { BACKGROUNDS } from "../canvas/builtin";
 import { sortCategories, type LibraryAsset } from "@/features/library/types";
 import { FRAME_SPECS, FRAME_STYLES } from "../model/frames";
 import type { Item, ItemKind } from "../model/types";
@@ -9,11 +9,6 @@ export interface TrayEntry {
   name: string;
   init: Partial<Item> & { kind: ItemKind };
 }
-
-const sticker = (id: string): TrayEntry => {
-  const st = [...STICKERS, ...CAT_STICKERS].find((x) => x.id === id)!;
-  return { key: `sticker:${id}`, name: st.name, init: { kind: "sticker", assetId: id } };
-};
 
 const FRAMES: TrayEntry[] = [
   { key: "polaroid", name: "โพลารอยด์", init: { kind: "polaroid" } },
@@ -43,11 +38,9 @@ export interface TrayTab {
 const AA: TrayEntry = { key: "cover:text", name: "ข้อความ", init: { kind: "text", text: "Aa" } };
 
 export const TRAY_TABS: TrayTab[] = [
-  { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, sticker("cat-face"), sticker("cat-paw"), sticker("star"), sticker("heart"), TEXTS[0], sticker("flower")] },
+  { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, TEXTS[0]] },
   { id: "frame", name: "กรอบรูป", entries: FRAMES },
   { id: "text", name: "ข้อความ", entries: TEXTS },
-  { id: "cat", name: "ชุดแมว", entries: CAT_STICKERS.map((s) => sticker(s.id)) },
-  { id: "sticker", name: "สติ๊กเกอร์", entries: STICKERS.map((s) => sticker(s.id)) },
   { id: "paper", name: "กระดาษลาย", entries: PAPERS },
 ];
 
@@ -63,20 +56,11 @@ export const libStickerEntry = (a: LibraryAsset): TrayEntry => ({
   init: { kind: "sticker", assetId: `lib:${a.id}`, ...libSize(a) },
 });
 
-/**
- * ถาดรวมของตกแต่งของร้าน: แนะนำ (ของร้านที่ตั้งเป็นแนะนำก่อน) → หมวดของร้าน → หมวดชุดตั้งต้น
- * กระดาษลายของร้าน (ที่เปิด "ใช้เป็นกระดาษแปะ") อยู่ในหมวดกระดาษลาย
- */
-/**
- * แท็บในถาด: แนะนำ · กรอบรูป · ข้อความ · หมวดของร้าน (ตามลำดับที่ตั้ง) · พื้นฐาน · กระดาษลาย
- */
 /** รูปตัวอย่างแท็บที่มากับแอป (ตายตัว) */
 const BUILTIN_COVER: Record<string, () => TrayEntry | undefined> = {
-  rec: () => sticker("star"),
+  rec: () => FRAMES.find((f) => f.key === "frame:heart"),
   frame: () => FRAMES[0],
   text: () => AA,
-  cat: () => sticker("cat-face"),
-  sticker: () => sticker("heart"),
   paper: () => PAPERS[0],
 };
 
@@ -98,14 +82,12 @@ export function buildTrayTabs(lib: LibraryAsset[], categoryOrder: string[] = [],
   const paperTab = TRAY_TABS.find((t) => t.id === "paper")!;
   const shopPapers = papers.map((a) => ({ key: `paper:lib:${a.id}`, name: a.name, init: { kind: "paper" as const, bgId: `lib:${a.id}`, edge: a.edge ?? "torn" } }));
   const tab = (id: string) => TRAY_TABS.find((t) => t.id === id)!;
-  const basic = tab("sticker");
+  // แท็บ: แนะนำ (ของร้านที่ติดดาวก่อน) · กรอบรูป · ข้อความ · หมวดของร้าน (ตามลำดับที่ตั้ง) · กระดาษลาย (ของร้าน + สีพื้น)
   return [
     { ...TRAY_TABS[0], entries: rec },
     tab("frame"),
     tab("text"),
     ...shopTabs,
-    tab("cat"),
-    shopTabs.length ? { ...basic, name: "พื้นฐาน" } : basic,
     { ...paperTab, entries: [...shopPapers, ...paperTab.entries] },
   ];
 }
