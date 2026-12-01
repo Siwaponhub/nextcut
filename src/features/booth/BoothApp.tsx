@@ -118,6 +118,8 @@ export default function BoothApp() {
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const [photos, setPhotos] = useState<PhotoMap>(() => new Map());
   const [saving, setSaving] = useState(false);
+  /** หน้าต่างยืนยัน "จบ" (หน้าเสร็จ) */
+  const [finishAsk, setFinishAsk] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [restored, setRestored] = useState(false);
@@ -597,6 +599,8 @@ export default function BoothApp() {
               ? "ส่งให้ร้านแล้ว ✓"
               : "เสร็จแล้ว น่ารักมาก";
     const left = quotaLeftNow;
+    const canNext = (left === null || left > 0) && send !== "failed" && send !== "quota";
+    const retry = send === "failed" || send === "quota";
     return (
       <main className={s.page}>
         <Showcase
@@ -627,43 +631,35 @@ export default function BoothApp() {
               </>
             )
           }
-          actions={
-            <>
-              <button type="button" className={s.btn} onClick={() => setStep("edit")}>
-                แต่งต่อ
-              </button>
-              {send === "failed" || send === "quota" ? (
-                <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={() => void submitDesign()}>
-                  ส่งอีกครั้ง
+          extra={
+            // 3 ระดับ: ปุ่มหลักเต็มแถว → แต่งต่อ/โหลดลงเครื่อง → จบ (ปุ่มโปร่ง)
+            <div className={s.doneBtns}>
+              {retry ? (
+                <button type="button" className={`${s.btn} ${s.primary} ${s.doneMain}`} onClick={() => void submitDesign()}>
+                  <DoneIcon name="send" /> ส่งอีกครั้ง
                 </button>
-              ) : left === null || left > 0 ? (
-                <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={nextDesign} disabled={send === "sending"}>
-                  ทำแบบถัดไป{left !== null ? ` (เหลือ ${left})` : ""}
+              ) : canNext ? (
+                <button type="button" className={`${s.btn} ${s.primary} ${s.doneMain}`} onClick={nextDesign} disabled={send === "sending"}>
+                  <DoneIcon name="plus" /> ทำแบบถัดไป{left !== null ? ` (เหลือ ${left})` : ""}
                 </button>
               ) : (
-                <button type="button" className={`${s.btn} ${s.primary} ${s.saveBtn}`} onClick={() => save(true)} disabled={saving}>
-                  {saving ? "กำลังเซฟ…" : "โหลดลงเครื่อง"}
+                <button type="button" className={`${s.btn} ${s.primary} ${s.doneMain}`} onClick={() => setFinishAsk(true)} disabled={send === "sending"}>
+                  <DoneIcon name="check" /> จบ · รับรูปที่ร้าน
                 </button>
               )}
-            </>
-          }
-          extra={
-            <div className={s.doneLinks}>
-              {(left === null || left > 0) && send !== "failed" && send !== "quota" && (
-                <button type="button" className={`${s.linkBtnPlain} ${s.smallLink}`} onClick={() => save(true)} disabled={saving}>
-                  โหลดลงเครื่อง
+              <div className={s.doneRow}>
+                <button type="button" className={`${s.btn} ${s.doneSub}`} onClick={() => setStep("edit")}>
+                  <DoneIcon name="pencil" /> แต่งต่อ
+                </button>
+                <button type="button" className={`${s.btn} ${s.doneSub}`} onClick={() => save(true)} disabled={saving}>
+                  <DoneIcon name="download" /> {saving ? "กำลังเซฟ…" : "โหลดลงเครื่อง"}
+                </button>
+              </div>
+              {(canNext || retry) && (
+                <button type="button" className={s.doneEnd} onClick={() => setFinishAsk(true)} disabled={send === "sending"}>
+                  จบ
                 </button>
               )}
-              <button
-                type="button"
-                className={`${s.linkBtnPlain} ${s.smallLink}`}
-                disabled={send === "sending"}
-                onClick={() => {
-                  if (window.confirm("จบแล้วกลับมาแก้ไม่ได้ · รับรูปที่ปริ้นได้ที่ร้าน\nจบเลยไหม?")) session.finish();
-                }}
-              >
-                จบ
-              </button>
             </div>
           }
         />
@@ -673,6 +669,39 @@ export default function BoothApp() {
           </p>
         )}
         {celebrate > 0 && <Celebration key={celebrate} />}
+        {finishAsk && (
+          <div className={s.scrim} role="alertdialog" aria-modal="true" aria-labelledby="finish-title" onClick={() => setFinishAsk(false)}>
+            <div className={`${s.dialog} ${s.finishDialog}`} onClick={(e) => e.stopPropagation()}>
+              <CatMascot mood="happy" size={64} animate={false} />
+              <h2 id="finish-title" className={s.title}>
+                จบเลยไหม
+              </h2>
+              <p className={s.finishSum}>
+                ส่งให้ร้าน <b>{totals.designs} แบบ</b> · ปริ้น <b>{totals.copies} แผ่น</b>
+                {bill.owed > 0 && (
+                  <>
+                    <br />
+                    จ่ายเพิ่ม <b className={s.finishOwe}>฿{bill.owed}</b> ที่ร้าน
+                  </>
+                )}
+              </p>
+              <p className={s.sub}>จบแล้วกลับมาแก้ไม่ได้ · รับรูปที่ปริ้นได้ที่ร้าน</p>
+              <button
+                type="button"
+                className={`${s.btn} ${s.primary}`}
+                onClick={() => {
+                  setFinishAsk(false);
+                  session.finish();
+                }}
+              >
+                จบเลย
+              </button>
+              <button type="button" className={s.btn} onClick={() => setFinishAsk(false)} autoFocus>
+                ยังก่อน
+              </button>
+            </div>
+          </div>
+        )}
         {closingDialog}
       </main>
     );
@@ -915,5 +944,21 @@ export default function BoothApp() {
       )}
       {closingDialog}
     </main>
+  );
+}
+
+/** ไอคอนเส้นเล็กบนปุ่มหน้าเสร็จ (สีตามตัวอักษร) */
+function DoneIcon({ name }: { name: "plus" | "pencil" | "download" | "check" | "send" }) {
+  const d = {
+    plus: "M12 5v14M5 12h14",
+    pencil: "M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4",
+    download: "M12 4v11M7 10l5 5 5-5M5 20h14",
+    check: "M5 12.5l4.5 4.5L19 7",
+    send: "M4 12l16-8-6 16-3-7-7-1z",
+  }[name];
+  return (
+    <svg className={s.btnIcon} viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
   );
 }

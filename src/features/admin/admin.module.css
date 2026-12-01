@@ -684,7 +684,15 @@
   font-size: 12px;
 }
 .printDl {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 2px solid var(--a-ink);
+  background: var(--a-surface);
+  color: var(--a-ink);
+  font: inherit;
   font-size: 12px;
+  cursor: pointer;
 }
 
 /* ช่องกรอกทุกช่องในหลังร้าน (ค่าเริ่มต้น · คลาสเฉพาะชนะเสมอเพราะใช้ :where) */

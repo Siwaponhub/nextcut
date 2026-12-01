@@ -274,6 +274,7 @@
 .scrim {
   position: fixed;
   inset: 0;
+  z-index: 70; /* เหนือแถบล่าง/พรีวิว/ข้อความแจ้ง */
   display: grid;
   place-items: center;
   padding: 16px;
@@ -767,5 +768,102 @@
 }
 
 .nowrap {
+  white-space: nowrap;
+}
+
+/* ---------- หน้าเสร็จ: ปุ่ม 3 ระดับ ---------- */
+.doneBtns {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 460px;
+}
+.doneBtns .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doneMain {
+  width: 100%;
+  min-height: 52px;
+  font-size: 18px;
+}
+.doneRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.doneSub {
+  min-height: 46px;
+  padding: 0 10px;
+  font-size: 15px;
+  box-shadow: 0 3px 0 var(--b-ink);
+}
+.doneEnd {
+  min-height: 42px;
+  border-radius: 21px;
+  border: 2px dashed color-mix(in srgb, var(--b-ink) 45%, transparent);
+  background: transparent;
+  color: var(--b-ink);
+  font-family: var(--font-booth-head), sans-serif;
+  font-size: 15px;
+  cursor: pointer;
+}
+.doneEnd:active {
+  background: color-mix(in srgb, var(--b-ink) 8%, transparent);
+}
+.doneBtns button:disabled {
+  opacity: 0.55;
+}
+.doneEnd:focus-visible {
+  outline: 3px solid var(--b-pink);
+  outline-offset: 2px;
+}
+.btnIcon {
+  flex: 0 0 auto;
+}
+@media (max-width: 350px) {
+  .doneSub {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .doneSub .btnIcon {
+    width: 16px;
+    height: 16px;
+  }
+}
+/* จอกว้างแนวนอน: แถบควบคุมขวาแคบ → ปุ่มรองเรียงลง */
+@media (min-width: 900px) and (orientation: landscape) {
+  .doneRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* หน้าต่างยืนยันจบ */
+.finishDialog {
+  align-items: stretch;
+  text-align: center;
+}
+.finishDialog > :first-child {
+  align-self: center;
+}
+.finishSum {
+  margin: 0;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--b-pink-bg, #fff1f4);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.finishOwe {
+  color: var(--b-accent);
+}
+.finishSum b {
   white-space: nowrap;
 }

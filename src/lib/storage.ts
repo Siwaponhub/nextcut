@@ -7,7 +7,6 @@ import type { Page } from "@/types";
  */
 
 const PROJECT_KEY = "project:v1";
-const HANDOFF_KEY = "handoff:v1";
 const IMAGE_PREFIX = "img:";
 
 let db: UseStore | null = null;
@@ -62,15 +61,3 @@ export async function pruneImages(usedIds: Set<string>): Promise<void> {
   );
 }
 
-/** รายการรูปที่หลังร้านส่งมาให้พิมพ์ (ดู lib/printHandoff.ts) */
-export async function saveHandoff(items: import("./printHandoff").HandoffItem[]): Promise<void> {
-  await set(HANDOFF_KEY, { items, at: Date.now() }, store());
-}
-
-/** อ่านแล้วลบ (ใช้ครั้งเดียวตอนเปิด NextCut) */
-export async function takeHandoff(): Promise<import("./printHandoff").HandoffItem[] | null> {
-  const v = await get<{ items: import("./printHandoff").HandoffItem[] }>(HANDOFF_KEY, store());
-  if (!v) return null;
-  await del(HANDOFF_KEY, store());
-  return Array.isArray(v.items) ? v.items : null;
-}

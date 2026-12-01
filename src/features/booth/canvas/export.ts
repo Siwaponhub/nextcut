@@ -1,5 +1,5 @@
 import { boardSize, EXPORT_SCALE } from "../model/board";
-import type { Board } from "../model/types";
+import type { Board, CutLine } from "../model/types";
 import { boardFontIds } from "../model/fonts";
 import { loadFontIds } from "./BoardCanvas";
 import { drawBoard, type DrawOptions, type PhotoMap } from "./draw";
@@ -31,6 +31,31 @@ export async function exportBoardPng(board: Board, photos: PhotoMap, fonts: Draw
   return new Blob([bytes.slice().buffer], { type: "image/png" });
 }
 
+/** ความยาวขีดนำตัด (หน่วยบอร์ด: 300 หน่วย = 4 นิ้ว → ~3 หน่วยต่อมม.) ≈ 4 มม. */
+const MARK_LEN = 12;
+const EDGE_EPS = 1;
+
+/**
+ * ขีดนำตัดสำหรับร้าน: ขีดสั้นที่ขอบกระดาษทั้งสองฝั่งของแนวตัด ไม่ลากผ่านกลางรูป (ตัดแล้วไม่เหลือรอย)
+ * วาดเฉพาะปลายเส้นที่อยู่บนขอบกระดาษ (ปลายที่อยู่กลางแผ่น เช่น จุดตัดกัน ไม่วาด)
+ */
+export function cutMarks(cuts: CutLine[], w: number, h: number, len = MARK_LEN): { x1: number; y1: number; x2: number; y2: number }[] {
+  const onEdge = (x: number, y: number) => x <= EDGE_EPS || y <= EDGE_EPS || x >= w - EDGE_EPS || y >= h - EDGE_EPS;
+  const out: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  for (const c of cuts) {
+    const dx = c.x2 - c.x1;
+    const dy = c.y2 - c.y1;
+    const d = Math.hypot(dx, dy);
+    if (d < 1) continue;
+    const ux = dx / d;
+    const uy = dy / d;
+    const l = Math.min(len, d / 2);
+    if (onEdge(c.x1, c.y1)) out.push({ x1: c.x1, y1: c.y1, x2: c.x1 + ux * l, y2: c.y1 + uy * l });
+    if (onEdge(c.x2, c.y2)) out.push({ x1: c.x2, y1: c.y2, x2: c.x2 - ux * l, y2: c.y2 - uy * l });
+  }
+  return out;
+}
+
 /**
  * ส่งให้ร้าน (ข้อ 29): JPEG 1200×1800 ไม่เกิน maxChars (เพดานเอกสาร Firestore) · ลดคุณภาพทีละขั้นถ้าใหญ่เกิน
  * พร้อมรูปย่อเล็ก ๆ ไว้แสดงในรายการ "รูปของฉัน"
@@ -52,17 +77,33 @@ export async function exportBoardJpeg(board: Board, photos: PhotoMap, fonts: Dra
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
   drawBoard(ctx, board, { pxPerUnit: EXPORT_SCALE, photos, fonts, guides: false });
+  // รูปย่อของลูกค้า: ไม่มีขีดนำตัด
+  const t = document.createElement("canvas");
+  const k = 160 / Math.max(canvas.width, canvas.height);
+  t.width = Math.round(canvas.width * k);
+  t.height = Math.round(canvas.height * k);
+  t.getContext("2d")?.drawImage(canvas, 0, 0, t.width, t.height);
+  // ไฟล์ที่ร้านปริ้น: ขีดนำตัดที่ขอบ (เฉพาะแบบที่ตัดแบ่ง)
+  const marks = cutMarks(board.cuts, w, h);
+  if (marks.length) {
+    ctx.save();
+    ctx.strokeStyle = "#8a8a8a";
+    ctx.lineWidth = 1;
+    ctx.lineCap = "butt";
+    for (const m of marks) {
+      ctx.beginPath();
+      ctx.moveTo(m.x1, m.y1);
+      ctx.lineTo(m.x2, m.y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   let jpeg = "";
   for (const q of [0.92, 0.85, 0.78, 0.7, 0.6, 0.5]) {
     jpeg = canvas.toDataURL("image/jpeg", q);
     if (jpeg.length <= maxChars) break;
   }
   if (jpeg.length > maxChars) throw new Error("too-large");
-  const t = document.createElement("canvas");
-  const k = 160 / Math.max(canvas.width, canvas.height);
-  t.width = Math.round(canvas.width * k);
-  t.height = Math.round(canvas.height * k);
-  t.getContext("2d")?.drawImage(canvas, 0, 0, t.width, t.height);
   return { jpeg, thumb: t.toDataURL("image/jpeg", 0.7) };
 }
 

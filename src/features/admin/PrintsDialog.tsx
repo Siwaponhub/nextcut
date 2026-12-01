@@ -1,42 +1,70 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { displayName, printBill, type SessionRecord } from "@/features/access/model";
 import { describeError, markPaid, markPrinted, subscribePrints, type PrintRecord } from "@/features/access/repo";
-import { saveHandoff, saveImage } from "@/lib/storage";
-import type { HandoffItem } from "@/lib/printHandoff";
 import s from "./admin.module.css";
 
-/** เตรียมรูปที่ต้องปริ้นให้ NextCut: เก็บไฟล์ใน IndexedDB ของ NextCut + รายการ (NextCut สร้างแผ่นตอนเปิด) */
-async function prepareForNextCut(token: string, prints: PrintRecord[]): Promise<void> {
-  const items: HandoffItem[] = [];
-  for (const p of prints.filter((x) => x.copies > 0 && x.src)) {
-    const blob = await (await fetch(p.src)).blob();
-    const bmp = await createImageBitmap(blob);
-    const imageId = `shop_${token}_${p.id}`;
-    await saveImage(imageId, { blob, width: bmp.width, height: bmp.height });
-    items.push({ imageId, width: bmp.width, height: bmp.height, copies: p.copies });
-    bmp.close();
+/** data URL → File (ทำแบบไม่ await เพื่อให้เรียกหน้าแชร์ได้ทันทีในจังหวะที่แตะ: Safari ไม่ยอมถ้ารอนาน) */
+function dataUrlToFile(src: string, name: string): File {
+  const [head, b64] = src.split(",", 2);
+  const type = /data:([^;]+)/.exec(head)?.[1] ?? "image/jpeg";
+  const bin = atob(b64 ?? "");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], name, { type });
+}
+
+/** ชื่อไฟล์: คิว-3-มายด์-แบบ1-2แผ่น.jpg */
+export function printFileName(session: Pick<SessionRecord, "label" | "guestName">, index: number, copies: number): string {
+  const who = displayName(session)
+    .replace(/[\\/:*?"<>|·]+/g, " ")
+    .trim()
+    .replace(/\s+/g, "-");
+  return `${who || "รูป"}-แบบ${index + 1}-${copies}แผ่น.jpg`;
+}
+
+/** โหลดลงเครื่อง: มือถือ → หน้าแชร์ของระบบ (กด "บันทึกรูปภาพ" ได้ทุกรูปพร้อมกัน) · ที่เหลือ → ดาวน์โหลดทีละไฟล์ */
+async function saveFiles(files: File[]): Promise<void> {
+  if (typeof navigator.canShare === "function" && navigator.canShare({ files })) {
+    try {
+      await navigator.share({ files });
+      return;
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+      // แชร์ไม่ได้ (เช่น ไม่ได้มาจากการแตะ) → ดาวน์โหลดแทน
+    }
   }
-  if (!items.length) throw new Error("ไม่มีรูปที่ต้องปริ้น");
-  await saveHandoff(items);
+  for (const f of files) {
+    const url = URL.createObjectURL(f);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = f.name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    await new Promise((r) => window.setTimeout(r, 350));
+  }
 }
 
 /**
  * รูปที่ลูกค้าส่งมาใน session (PHOTOBOOTH_PLAN.md ข้อ 29): จำนวนแผ่นต่อรูป (0 = ไม่ปริ้น · จาง) · ยอดค้างจ่าย
- * พิมพ์ด้วย NextCut / ดาวน์โหลด / รับเงินแล้ว / พิมพ์แล้ว (ลบไฟล์รูป)
+ * โหลดรูปทั้งหมด (เฉพาะที่ปริ้น · ชื่อไฟล์บอกจำนวนแผ่น) / โหลดทีละรูป / รับเงินแล้ว / พิมพ์แล้ว (ลบไฟล์รูป)
+ * แบบที่ตัดแบ่ง: รูปมีขีดนำตัดที่ขอบกระดาษอยู่แล้ว (วาดตอนลูกค้าส่ง)
  */
 export function PrintsDialog({ session, onClose }: { session: SessionRecord; onClose: () => void }) {
   const [prints, setPrints] = useState<PrintRecord[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const router = useRouter();
   useEffect(() => subscribePrints(session.token, setPrints, setError), [session.token]);
 
   // ระหว่างโหลด: ใช้สรุปที่ session มีอยู่แล้ว
   const copies = prints ? prints.reduce((n, p) => n + p.copies, 0) : (session.prints?.copies ?? 0);
   const bill = printBill(session.plan, copies);
+  // เตรียมไฟล์ไว้ก่อน: ตอนแตะปุ่มเรียกหน้าแชร์ได้ทันที
+  const files = useMemo(
+    () => (prints ?? []).flatMap((p, i) => (p.copies > 0 && p.src ? [dataUrlToFile(p.src, printFileName(session, i, p.copies))] : [])),
+    [prints, session],
+  );
   const act = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
     setError(null);
@@ -72,9 +100,9 @@ export function PrintsDialog({ session, onClose }: { session: SessionRecord; onC
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.src} alt={`แบบที่ ${i + 1}`} />
                 <span className={s.printBadge}>{p.copies === 0 ? "ไม่ปริ้น" : `${p.copies} แผ่น`}</span>
-                <a className={s.printDl} href={p.src} download={`${session.label}-แบบ${i + 1}.jpg`}>
-                  ดาวน์โหลด
-                </a>
+                <button type="button" className={s.printDl} onClick={() => void saveFiles([dataUrlToFile(p.src, printFileName(session, i, Math.max(1, p.copies)))])}>
+                  โหลด
+                </button>
               </li>
             ))}
           </ul>
@@ -88,15 +116,10 @@ export function PrintsDialog({ session, onClose }: { session: SessionRecord; onC
           <button
             type="button"
             className={`${s.btn} ${s.primary}`}
-            disabled={!copies || busy !== null}
-            onClick={() =>
-              act("nc", async () => {
-                await prepareForNextCut(session.token, prints ?? []);
-                router.push("/");
-              })
-            }
+            disabled={!files.length || busy !== null}
+            onClick={() => void act("dl", () => saveFiles(files))}
           >
-            {busy === "nc" ? "กำลังเตรียม…" : `พิมพ์ด้วย NextCut (${copies} แผ่น)`}
+            {busy === "dl" ? "กำลังโหลด…" : `โหลดรูปทั้งหมด (${files.length} รูป · ${copies} แผ่น)`}
           </button>
           {bill.owed > 0 && !session.paidAt && (
             <button type="button" className={s.btn} disabled={busy !== null} onClick={() => act("paid", () => markPaid(session.token))}>
