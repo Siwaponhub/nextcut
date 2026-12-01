@@ -154,11 +154,12 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
-    // ค่าตั้งของคลังที่ลูกค้าอ่านได้ (แบบจัดรูปที่ปิดไว้ + ลำดับแท็บหมวดสติ๊กเกอร์ + ฟอนต์ที่ปิดไว้ + ธีมแอปลูกค้า)
+    // ค่าตั้งของคลังที่ลูกค้าอ่านได้ (แบบจัดรูปที่ปิดไว้ + ลำดับแท็บหมวดสติ๊กเกอร์ + ฟอนต์ที่ปิดไว้ + ธีมแอปลูกค้า + ประเภทที่ปิดไว้)
     match /publicConfig/library {
       allow get: if true;
       allow write: if isStaff()
-        && request.resource.data.keys().hasOnly(['disabledLayouts', 'categoryOrder', 'disabledFonts', 'theme'])
+        && request.resource.data.keys().hasOnly(['disabledLayouts', 'categoryOrder', 'disabledFonts', 'theme', 'disabledModes'])
+        && (!('disabledModes' in request.resource.data) || (request.resource.data.disabledModes is list && request.resource.data.disabledModes.size() <= 2))
         && (!('theme' in request.resource.data) || request.resource.data.theme in ['cat', 'pastel'])
         && (!('disabledLayouts' in request.resource.data) || (request.resource.data.disabledLayouts is list && request.resource.data.disabledLayouts.size() <= 40))
         && (!('categoryOrder' in request.resource.data) || (request.resource.data.categoryOrder is list && request.resource.data.categoryOrder.size() <= 60))

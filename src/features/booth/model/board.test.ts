@@ -10,6 +10,8 @@ import {
   crossesCut,
   duplicateItem,
   DEFAULT_FIT,
+  SCRAP_PRESETS,
+  createScrapbook,
   LAYOUT_TEXT_INK,
   migrateBoard,
   fillFrame,
@@ -281,5 +283,28 @@ describe("ข้อความของแบบ = ชิ้นข้อคว�
     expect(m.items[0]).toMatchObject({ kind: "text", text: "มิ้นท์", x: 60, y: 35, w: 100, h: 30, size: 15 });
     expect(m.items.length).toBe(b.items.length + 1);
     expect(migrateBoard(m)).toBe(m);
+  });
+});
+
+describe("Scrapbook frame: ชุดเริ่มต้น", () => {
+  it.each(["portrait", "landscape"] as const)("%s: ทุกชุดได้แนวถูก จำนวนกรอบถูก และกรอบอยู่ในบอร์ด", (o) => {
+    const { w, h } = boardSize(o);
+    const count = { empty: 0, two: 2, instax3: 3, polaroid4: 4 } as const;
+    for (const p of SCRAP_PRESETS) {
+      const b = createScrapbook(o, p.id);
+      expect(b.orientation).toBe(o);
+      expect(b.layoutId).toBe("collage");
+      expect(b.items).toHaveLength(count[p.id]);
+      for (const it of b.items) {
+        expect(it.x).toBeGreaterThan(0);
+        expect(it.x).toBeLessThan(w);
+        expect(it.y).toBeGreaterThan(0);
+        expect(it.y).toBeLessThan(h);
+      }
+    }
+  });
+  it("ช่องรูปรวม: Instax 3 ใบ = 3 · โพลารอยด์ 4 ใบ = 4", () => {
+    expect(photoCapacity(createScrapbook("portrait", "instax3"))).toBe(3);
+    expect(photoCapacity(createScrapbook("landscape", "polaroid4"))).toBe(4);
   });
 });

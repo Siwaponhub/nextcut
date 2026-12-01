@@ -50,6 +50,7 @@ export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): 
         categoryOrder: strings(d.categoryOrder),
         disabledFonts: strings(d.disabledFonts),
         theme: d.theme === "pastel" ? "pastel" : "cat",
+        disabledModes: strings(d.disabledModes),
       });
     },
     () => onData(EMPTY_SETTINGS),
@@ -58,6 +59,10 @@ export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): 
 
 export async function setDisabledLayouts(ids: string[]): Promise<void> {
   await setDoc(doc(firestore(), "publicConfig", "library"), { disabledLayouts: ids }, { merge: true });
+}
+
+export async function setDisabledModes(modes: string[]): Promise<void> {
+  await setDoc(doc(firestore(), "publicConfig", "library"), { disabledModes: modes.slice(0, 2) }, { merge: true });
 }
 
 export async function setTheme(theme: LibrarySettings["theme"]): Promise<void> {

@@ -10,6 +10,7 @@ import {
   setCategoryOrder,
   setDisabledFonts,
   setDisabledLayouts,
+  setDisabledModes,
   setTheme,
   subscribeLibrary,
   subscribeLibrarySettings,
@@ -162,7 +163,33 @@ export function LibraryPage() {
         </section>
       ) : tab === "layouts" ? (
         <section className={s.card} style={{ width: "100%", maxWidth: "none" }}>
-          <p className={s.muted}>ติ๊กออกเพื่อซ่อนแบบนั้นจากหน้าเลือกแบบของลูกค้า</p>
+          <p className={s.muted}>ประเภทที่ให้ลูกค้าเลือก (เปิดไว้ประเภทเดียว = ข้ามหน้าเลือกประเภท)</p>
+          <ul className={s.layoutList}>
+            {(
+              [
+                ["photobooth", "Photobooth", "แบบมีช่องรูปสำเร็จ (ตัดแบ่งได้ / ใบเดียว)"],
+                ["scrapbook", "Scrapbook frame", "คอลลาจ จัดวางอิสระ"],
+              ] as const
+            ).map(([id, name, note]) => {
+              const on = !settings.disabledModes.includes(id);
+              const last = on && settings.disabledModes.length >= 1;
+              return (
+                <li key={id}>
+                  <label className={s.fieldInline}>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={last}
+                      onChange={() => act(() => setDisabledModes(on ? [...settings.disabledModes, id] : settings.disabledModes.filter((x) => x !== id)))}
+                    />
+                    <b>{name}</b>
+                    <span className={s.muted}>{note}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <p className={s.muted}>ติ๊กออกเพื่อซ่อนแบบนั้นจากหน้าเลือกแบบของลูกค้า (Photobooth)</p>
           <ul className={s.layoutList}>
             {LAYOUTS.map((l) => {
               const on = !disabled.includes(l.id);

@@ -103,6 +103,8 @@ export interface PhotoFit {
   panX: number;
   panY: number;
   zoom: number;
+  /** หมุนรูปในช่อง (องศา) · ไม่มี = 0 (บอร์ดเก่า) */
+  rot?: number;
 }
 
 /** ช่องรูปที่มาจากแบบจัดรูป (ตำแหน่งตายตัวในแบบที่ล็อก) */

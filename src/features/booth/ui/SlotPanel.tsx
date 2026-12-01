@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import type { PhotoMap, PhotoSource } from "../canvas/draw";
-import { coverSize, fitGesture, startFitGesture, wheelFit, type FitGesture } from "../model/photoFit";
+import { fitGesture, photoPlacement, startFitGesture, wheelFit, type FitGesture } from "../model/photoFit";
 import type { PhotoFit, PhotoSlot, Point } from "../model/types";
 import s from "./panel.module.css";
 
@@ -30,17 +30,22 @@ function CropPreview({ slot, img }: { slot: PhotoSlot; img: PhotoSource }) {
     const sh = slot.h * k;
     const sx = (VIEW.w - sw) / 2;
     const sy = (VIEW.h - sh) / 2;
-    const d = coverSize({ w: sw, h: sh }, { w: img.width, h: img.height }, slot.fit.zoom);
-    const ix = sx + sw / 2 - d.w / 2 + slot.fit.panX * d.w;
-    const iy = sy + sh / 2 - d.h / 2 + slot.fit.panY * d.h;
+    const p = photoPlacement({ w: sw, h: sh }, { w: img.width, h: img.height }, slot.fit);
+    const drawImg = () => {
+      ctx.save();
+      ctx.translate(sx + sw / 2, sy + sh / 2);
+      if (p.angle) ctx.rotate(p.angle);
+      ctx.drawImage(img, p.ox - p.w / 2, p.oy - p.h / 2, p.w, p.h);
+      ctx.restore();
+    };
     ctx.globalAlpha = 0.35;
-    ctx.drawImage(img, ix, iy, d.w, d.h);
+    drawImg();
     ctx.globalAlpha = 1;
     ctx.save();
     ctx.beginPath();
     ctx.rect(sx, sy, sw, sh);
     ctx.clip();
-    ctx.drawImage(img, ix, iy, d.w, d.h);
+    drawImg();
     ctx.restore();
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 4]);
@@ -128,7 +133,7 @@ export function SlotPanel({
   const wheelEnd = useRef<number | undefined>(undefined);
   const onWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
     if (!img) return;
-    const f = wheelFit(latest.current, e.deltaY, slot, imgSize);
+    const f = wheelFit(latest.current, e.deltaY, slot, imgSize, e.shiftKey);
     latest.current = f;
     onFit(f);
     window.clearTimeout(wheelEnd.current);
@@ -139,7 +144,11 @@ export function SlotPanel({
     <section className={s.panel} aria-label={`ปรับรูป${name}`}>
       <div className={s.head}>
         <span className={s.title}>รูป{name}</span>
-        {img && <span className={s.readoutInline}>ซูม {Math.round(slot.fit.zoom * 100)}%</span>}
+        {img && (
+          <span className={s.readoutInline}>
+            ซูม {Math.round(slot.fit.zoom * 100)}% · {Math.round(slot.fit.rot ?? 0)}°
+          </span>
+        )}
       </div>
 
       {top}
@@ -153,12 +162,12 @@ export function SlotPanel({
           onPointerCancel={onUp}
           onWheel={onWheel}
           role="application"
-          aria-label="แพดปรับรูป: นิ้วเดียวลากเพื่อเลื่อนรูปในช่อง สองนิ้วบีบเพื่อซูม"
+          aria-label="แพดปรับรูป: นิ้วเดียวลากเพื่อเลื่อนรูปในช่อง สองนิ้วบีบเพื่อซูม บิดเพื่อหมุน"
         >
           <div className={s.proxyWrap}>
             <CropPreview slot={slot} img={img} />
           </div>
-          <span className={s.hint}>1 นิ้ว = เลื่อนรูป · 2 นิ้ว = ซูม</span>
+          <span className={s.hint}>1 นิ้ว = เลื่อนรูป · 2 นิ้ว = ซูม/หมุน</span>
           {pucks.map((p, i) => (
             <span key={i} className={s.puck} style={{ left: `${p.x}%`, top: `${p.y}%` }} />
           ))}
@@ -173,6 +182,16 @@ export function SlotPanel({
       <div className={s.actions}>
         {img && (
           <>
+            <button
+              type="button"
+              onClick={() => {
+                onFit({ panX: 0, panY: 0, zoom: 1 });
+                onGestureEnd?.();
+              }}
+              disabled={!slot.fit.rot && slot.fit.zoom === 1 && !slot.fit.panX && !slot.fit.panY}
+            >
+              ตั้งตรง
+            </button>
             <button type="button" onClick={onPick}>
               เปลี่ยนรูป
             </button>

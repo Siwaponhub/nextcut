@@ -9,7 +9,7 @@ import { referencedPhotoIds } from "../model/board";
  * กุญแจ: `<session>:board` → SavedBoard · `<session>:photo:<id>` → Blob
  */
 /** ขั้นของลำดับหน้าจอ (เก็บไว้เพื่อเปิดกลับมาที่เดิม) */
-export type FlowStep = "layout" | "photos" | "edit" | "done";
+export type FlowStep = "mode" | "layout" | "scrap" | "photos" | "edit" | "done";
 
 export interface SavedBoard {
   v: 1;

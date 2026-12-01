@@ -1,5 +1,6 @@
 import { boardSize, frameCells, frameFit } from "../model/board";
 import { FRAME_SPECS, isFrameStyle, shapePath } from "../model/frames";
+import { photoPlacement } from "../model/photoFit";
 import { fontDef } from "../model/fonts";
 import { graphemes, LABEL_TEXT, LINE_HEIGHT } from "../model/text";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
@@ -80,16 +81,14 @@ function drawCoverBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElemen
 
 // ---------- รูปในช่อง ----------
 
-/** วาดรูปแบบ cover ในกรอบ (x,y,w,h) ตามการเลื่อน/ซูม */
+/** วาดรูปแบบ cover ในกรอบ (x,y,w,h) ตามการเลื่อน/ซูม/หมุน (ช่องถูกตัดขอบไว้แล้ว) */
 function drawPhotoCover(ctx: CanvasRenderingContext2D, img: PhotoSource, x: number, y: number, w: number, h: number, fit: PhotoFit) {
-  const scale = Math.max(w / img.width, h / img.height) * Math.max(1, fit.zoom);
-  const dw = img.width * scale;
-  const dh = img.height * scale;
-  const maxX = (dw - w) / 2;
-  const maxY = (dh - h) / 2;
-  const cx = x + w / 2 - dw / 2 + Math.max(-maxX, Math.min(maxX, fit.panX * dw));
-  const cy = y + h / 2 - dh / 2 + Math.max(-maxY, Math.min(maxY, fit.panY * dh));
-  ctx.drawImage(img, cx, cy, dw, dh);
+  const p = photoPlacement({ w, h }, { w: img.width, h: img.height }, fit);
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  if (p.angle) ctx.rotate(p.angle);
+  ctx.drawImage(img, p.ox - p.w / 2, p.oy - p.h / 2, p.w, p.h);
+  ctx.restore();
 }
 
 /** ช่องว่าง: พื้นอ่อน + รูปคน */

@@ -413,3 +413,64 @@ export function toggleOrientation(board: Board): Board {
     items: board.items.map((it) => ({ ...it, x: (it.x / from.w) * to.w, y: (it.y / from.h) * to.h })),
   };
 }
+
+// ---------- Scrapbook frame (คอลลาจ · PHOTOBOOTH_PLAN.md ข้อ 27) ----------
+
+export type BoothMode = "photobooth" | "scrapbook";
+export type ScrapPreset = "empty" | "two" | "instax3" | "polaroid4";
+
+export const SCRAP_PRESETS: { id: ScrapPreset; name: string; note: string }[] = [
+  { id: "two", name: "กรอบ 2 ชิ้น", note: "แถบ 4 ช่อง + โพลารอยด์" },
+  { id: "instax3", name: "Instax 3 ใบ", note: "วางเอียงซ้อนกันนิด ๆ" },
+  { id: "polaroid4", name: "โพลารอยด์ 4 ใบ", note: "กระจายทั่วบอร์ด" },
+  { id: "empty", name: "ว่างเปล่า", note: "แต่งเองทั้งหมด" },
+];
+
+/** ตำแหน่งชุดเริ่มต้น (สัดส่วนของบอร์ด x, y, มุม) แยกแนวตั้ง/แนวนอน */
+const SCRAP_SPOTS: Record<Exclude<ScrapPreset, "empty" | "two">, Record<Orientation, [number, number, number][]>> = {
+  instax3: {
+    portrait: [
+      [0.3, 0.27, -8],
+      [0.7, 0.46, 6],
+      [0.36, 0.73, -3],
+    ],
+    landscape: [
+      [0.2, 0.46, -8],
+      [0.5, 0.52, 4],
+      [0.8, 0.44, -5],
+    ],
+  },
+  polaroid4: {
+    portrait: [
+      [0.29, 0.24, -6],
+      [0.71, 0.27, 5],
+      [0.3, 0.71, 4],
+      [0.7, 0.74, -5],
+    ],
+    landscape: [
+      [0.2, 0.32, -6],
+      [0.45, 0.68, 4],
+      [0.62, 0.3, 5],
+      [0.84, 0.68, -4],
+    ],
+  },
+};
+
+/** บอร์ดคอลลาจตามแนวและชุดเริ่มต้นที่เลือก (พื้นตารางฟ้า) */
+export function createScrapbook(orientation: Orientation, preset: ScrapPreset): Board {
+  let b = createBoard("collage", "gingham-blue");
+  if (orientation !== b.orientation) b = toggleOrientation(b);
+  if (preset === "two") return b;
+  if (preset === "empty") return { ...b, items: [] };
+  const { w, h } = boardSize(orientation);
+  const spots = SCRAP_SPOTS[preset][orientation];
+  const scale = preset === "instax3" ? (orientation === "portrait" ? 1.35 : 1.3) : orientation === "portrait" ? 1.15 : 1.05;
+  const items: Item[] = spots.map(([fx, fy, rot]) => ({
+    ...(preset === "instax3" ? newFrame("frame", "instaxMini") : newFrame("polaroid")),
+    x: w * fx,
+    y: h * fy,
+    rot,
+    s: scale,
+  }));
+  return { ...b, items };
+}

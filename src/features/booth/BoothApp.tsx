@@ -12,6 +12,7 @@ import {
   bringToFront,
   createBoard,
   createItem,
+  createScrapbook,
   crossesCut,
   duplicateItem,
   fillFrame,
@@ -35,7 +36,10 @@ import {
 } from "./model/board";
 import { canRedo, canUndo, commit, createHistory, end, redo, replace, undo } from "./model/history";
 import { getLayout } from "./model/layouts";
-import type { Board, Item, Point } from "./model/types";
+import type { Board, Item, Orientation, Point } from "./model/types";
+import type { BoothMode, ScrapPreset } from "./model/board";
+import { ModePicker } from "./ui/ModePicker";
+import { ScrapSetup } from "./ui/ScrapSetup";
 import { availableFonts, DEFAULT_LABEL_FONT, DEFAULT_TEXT_FONT } from "./model/fonts";
 import { TextSheet, type TextLikeItem, type TextPatch } from "./ui/TextSheet";
 import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, savePhoto, type FlowStep } from "./persist/boardStorage";
@@ -95,7 +99,9 @@ export default function BoothApp() {
   const session = useBoothSession();
   const remaining = useRemaining(session.endsAt);
   const wide = useMediaQuery(MQ_WIDE);
-  const [step, setStep] = useState<FlowStep>("layout");
+  const [step, setStep] = useState<FlowStep>("mode");
+  // Scrapbook frame: แนวและชุดเริ่มต้นที่เลือก
+  const [scrap, setScrap] = useState<{ orientation: Orientation; preset: ScrapPreset }>({ orientation: "portrait", preset: "two" });
   const [layoutId, setLayoutId] = useState("strips-2x4");
   const [picked, setPicked] = useState<string[]>([]);
   const [hist, setHist] = useState(() => createHistory<Board>(createBoard("strips-2x4")));
@@ -232,10 +238,10 @@ export default function BoothApp() {
     }
   };
 
-  /** สร้างบอร์ดจากแบบที่เลือก แล้วเติมรูปตามลำดับ */
-  const startBoard = (ids: string[]) => {
-    const l = getLayout(layoutId);
-    let b = createBoard(layoutId, l.free ? "gingham-blue" : "cream");
+  /** สร้างบอร์ดจากแบบที่เลือก (Scrapbook = ตามแนว/ชุดเริ่มต้น) แล้วเติมรูปตามลำดับ */
+  const startBoard = (ids: string[], lid = layoutId) => {
+    const l = getLayout(lid);
+    let b = l.free ? createScrapbook(scrap.orientation, scrap.preset) : createBoard(lid, "cream");
     if (ids.length) b = fillPhotos(b, ids).board;
     setHist(createHistory(b));
     setSelectedId(null);
@@ -377,10 +383,64 @@ export default function BoothApp() {
     );
   }
 
-  if (step === "layout") {
+  // ---------- เลือกประเภท → Photobooth (แบบมีช่อง) / Scrapbook frame (คอลลาจ) ----------
+  const modes = (["photobooth", "scrapbook"] as BoothMode[]).filter((m) => !library.settings.disabledModes.includes(m));
+  const enabledModes = modes.length ? modes : (["photobooth", "scrapbook"] as BoothMode[]);
+  const single = enabledModes.length === 1;
+  // ร้านเปิดไว้ประเภทเดียว: ข้ามหน้าเลือกประเภท
+  const view: FlowStep = step === "mode" && single ? (enabledModes[0] === "photobooth" ? "layout" : "scrap") : step;
+  const isScrap = !!getLayout(layoutId).free;
+  const goMode = (m: BoothMode) => {
+    if (m === "scrapbook") {
+      setStep("scrap");
+      return;
+    }
+    if (getLayout(layoutId).free) setLayoutId("strips-2x4");
+    setStep("layout");
+  };
+
+  if (view === "mode") {
     return (
       <main className={s.page}>
-        <LayoutPicker value={layoutId} disabled={library.settings.disabledLayouts} onChange={setLayoutId} onNext={() => setStep("photos")} />
+        <ModePicker enabled={enabledModes} onPick={goMode} />
+        {closingDialog}
+      </main>
+    );
+  }
+
+  if (view === "layout") {
+    return (
+      <main className={s.page}>
+        <LayoutPicker
+          value={isScrap ? "strips-2x4" : layoutId}
+          disabled={library.settings.disabledLayouts}
+          onChange={setLayoutId}
+          onBack={single ? undefined : () => setStep("mode")}
+          onNext={() => {
+            if (isScrap) setLayoutId("strips-2x4");
+            setStep("photos");
+          }}
+        />
+        {closingDialog}
+      </main>
+    );
+  }
+
+  if (view === "scrap") {
+    const cap = photoCapacity(createScrapbook(scrap.orientation, scrap.preset));
+    return (
+      <main className={s.page}>
+        <ScrapSetup
+          orientation={scrap.orientation}
+          preset={scrap.preset}
+          onChange={setScrap}
+          onBack={single ? undefined : () => setStep("mode")}
+          onNext={() => {
+            setLayoutId("collage");
+            if (cap) setStep("photos");
+            else startBoard([], "collage");
+          }}
+        />
         {closingDialog}
       </main>
     );
@@ -390,7 +450,7 @@ export default function BoothApp() {
     return (
       <main className={s.page}>
         <PhotoStep
-          capacity={photoCapacity(createBoard(layoutId))}
+          capacity={photoCapacity(isScrap ? createScrapbook(scrap.orientation, scrap.preset) : createBoard(layoutId))}
           picked={picked}
           photos={photos}
           loading={loading}
@@ -399,7 +459,7 @@ export default function BoothApp() {
             if (ids.length) setPicked((p) => [...p, ...ids]);
           }}
           onRemove={(id) => setPicked((p) => p.filter((x) => x !== id))}
-          onBack={() => setStep("layout")}
+          onBack={() => setStep(isScrap ? "scrap" : "layout")}
           onSkip={() => startBoard([])}
           onNext={() => startBoard(picked)}
         />
@@ -602,7 +662,7 @@ export default function BoothApp() {
             if (window.confirm("เปลี่ยนแบบใหม่? งานบนบอร์ดนี้จะถูกแทนที่")) {
               select(null);
               setPicked([]);
-              setStep("layout");
+              setStep("mode");
             }
           }}
         >

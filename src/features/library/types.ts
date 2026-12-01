@@ -44,6 +44,8 @@ export interface LibrarySettings {
   disabledFonts: string[];
   /** หน้าตาแอปลูกค้า */
   theme: BoothTheme;
+  /** ประเภทที่ปิดไว้: "photobooth" / "scrapbook" */
+  disabledModes: string[];
 }
 
 export type BoothTheme = "cat" | "pastel";
@@ -52,7 +54,7 @@ export const THEMES: { id: BoothTheme; name: string; note: string }[] = [
   { id: "pastel", name: "พาสเทลชมพู", note: "ชมพูหวาน · ลายจุด (แบบเดิม)" },
 ];
 
-export const EMPTY_SETTINGS: LibrarySettings = { disabledLayouts: [], categoryOrder: [], disabledFonts: [], theme: "cat" };
+export const EMPTY_SETTINGS: LibrarySettings = { disabledLayouts: [], categoryOrder: [], disabledFonts: [], theme: "cat", disabledModes: [] };
 
 /** เรียงหมวดตามที่ตั้งไว้ · หมวดที่ยังไม่ได้เรียงต่อท้ายตามลำดับเดิม · หมวดในรายการที่ไม่มีของแล้วตัดทิ้ง */
 export function sortCategories(cats: string[], order: string[]): string[] {
