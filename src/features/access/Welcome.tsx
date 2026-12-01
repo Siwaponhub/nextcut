@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { browserName, detectBrowser, externalOpenUrl, openSteps } from "./browserHint";
 import s from "@/features/booth/booth.module.css";
+import { CatMascot, PawLoader } from "@/features/booth/ui/CatMascot";
 
 const APP_NAME: Record<string, string> = {
   line: "LINE",
@@ -38,6 +39,7 @@ export function Welcome({ label, busy, onStart, userAgent }: { label: string; bu
   return (
     <main className={s.page}>
       <div className={`${s.endCard} ${s.welcome}`}>
+        <CatMascot mood="hi" />
         <h1 className={s.title}>สวัสดี {label}</h1>
         <p className={s.sub}>ก่อนเริ่ม เปิดหน้านี้ใน {b} ของเครื่องที่จะใช้แต่งรูป</p>
 
@@ -66,7 +68,15 @@ export function Welcome({ label, busy, onStart, userAgent }: { label: string; bu
         )}
 
         <button type="button" className={`${s.btn} ${inApp ? "" : s.primary}`} onClick={onStart} disabled={busy} autoFocus={!inApp}>
-          {busy ? "กำลังเริ่ม…" : inApp ? "แต่งในแอปนี้เลย" : "เริ่มแต่งรูป"}
+          {busy ? (
+            <>
+              <PawLoader /> กำลังเริ่ม…
+            </>
+          ) : inApp ? (
+            "แต่งในแอปนี้เลย"
+          ) : (
+            "เริ่มแต่งรูป"
+          )}
         </button>
         <p className={s.fine}>หนึ่ง session ใช้ได้มือถือเครื่องเดียว · ระบบผูกเครื่องตอนกดเริ่ม</p>
       </div>

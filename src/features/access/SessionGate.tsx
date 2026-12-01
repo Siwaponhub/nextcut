@@ -15,6 +15,7 @@ import {
 } from "./repo";
 import { Welcome } from "./Welcome";
 import s from "@/features/booth/booth.module.css";
+import { CatMascot, PawLoader } from "@/features/booth/ui/CatMascot";
 
 /** ส่งสถานะงานค้างไปหลังร้านไม่ถี่กว่านี้ (ระหว่างที่ลูกค้าแต่งต่อเนื่อง) */
 const ACTIVITY_EVERY_MS = 60_000;
@@ -31,10 +32,11 @@ const DENIED: Record<DenyReason, { title: string; sub: string; retry: boolean }>
   cancelled: { title: "QR นี้ใช้ไม่ได้แล้ว", sub: "กรุณาติดต่อผู้ดูแล", retry: false },
 };
 
-function Screen({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+function Screen({ title, sub, action, loading, mood = "sleep" }: { title: string; sub?: string; action?: ReactNode; loading?: boolean; mood?: "hi" | "sleep" | "happy" }) {
   return (
     <main className={s.page}>
       <div className={s.endCard}>
+        {loading ? <PawLoader label={title} /> : <CatMascot mood={mood} />}
         <h1 className={s.title}>{title}</h1>
         {sub && <p className={s.sub}>{sub}</p>}
         {action}
@@ -200,7 +202,7 @@ export function SessionGate({ token, children }: { token: string; children: Reac
       />
     );
   }
-  if (!access) return <Screen title="กำลังตรวจสอบ session…" />;
+  if (!access) return <Screen title="กำลังตรวจสอบ session…" loading />;
   if (access.kind === "claim") return <Welcome label={record?.label ?? ""} busy={claimBusy} onStart={claim} />;
   if (access.kind === "denied") {
     const d = DENIED[access.reason];

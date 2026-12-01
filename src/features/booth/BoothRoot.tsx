@@ -9,6 +9,7 @@ import { isValidToken } from "@/features/access/model";
 import { Welcome } from "@/features/access/Welcome";
 import BoothApp from "./BoothApp";
 import s from "./booth.module.css";
+import { CatMascot } from "./ui/CatMascot";
 
 /** session ปลอม โหลดเฉพาะตอนพัฒนา (เปิด /booth โดยไม่มี ?s=) */
 const DevSessionProvider = dynamic(() => import("./DevSessionProvider"), { ssr: false });
@@ -18,6 +19,7 @@ function NoSession() {
   return (
     <main className={s.page}>
       <div className={s.endCard}>
+        <CatMascot mood="sleep" />
         <h1 className={s.title}>กรุณาติดต่อผู้ดูแลให้เปิด session</h1>
         <p className={s.sub}>สแกน QR ที่พนักงานให้เพื่อเริ่มแต่งรูป</p>
       </div>

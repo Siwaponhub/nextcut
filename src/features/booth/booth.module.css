@@ -487,3 +487,71 @@
   --b-pattern: radial-gradient(#ffd9e2 3px, transparent 3.5px);
   --b-pattern-size: 30px 30px;
 }
+
+/* ---------- ธีมแมวส้ม: มาสคอต / ตัวโหลด / หูแมว ---------- */
+.mascot {
+  align-self: center;
+  flex: 0 0 auto;
+}
+:global(html[data-booth-theme="pastel"]) .mascot {
+  display: none;
+}
+.pawLoader {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--b-pink);
+  vertical-align: middle;
+}
+.pawLoader svg {
+  animation: pawStep 0.9s ease-in-out infinite;
+  opacity: 0.25;
+}
+.pawLoader svg:nth-child(even) {
+  transform: translateY(-4px);
+}
+@keyframes pawStep {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pawLoader svg {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+/* หูแมวบนปุ่ม "เสร็จ" (ธีมแมว) */
+:global(html:not([data-booth-theme="pastel"])) .primaryPill {
+  position: relative;
+  isolation: isolate;
+}
+:global(html:not([data-booth-theme="pastel"])) .primaryPill::before,
+:global(html:not([data-booth-theme="pastel"])) .primaryPill::after {
+  content: "";
+  position: absolute;
+  top: -7px;
+  width: 11px;
+  height: 11px;
+  background: var(--b-pink);
+  border: 3px solid var(--b-ink);
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 3px 0 0 0;
+  transform: rotate(45deg);
+  z-index: -1;
+}
+:global(html:not([data-booth-theme="pastel"])) .primaryPill::before {
+  left: 12px;
+}
+:global(html:not([data-booth-theme="pastel"])) .primaryPill::after {
+  right: 12px;
+}
+/* แผงล่างเลื่อนได้ (overflow) จึงตัดหูแมวที่ยื่นเหนือแผง: เผื่อที่ด้านบนให้หูโผล่ */
+:global(html:not([data-booth-theme="pastel"])) .editor > .side {
+  padding-top: 12px;
+}

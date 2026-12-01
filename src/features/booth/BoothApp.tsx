@@ -41,6 +41,7 @@ import { TextSheet, type TextLikeItem, type TextPatch } from "./ui/TextSheet";
 import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, savePhoto, type FlowStep } from "./persist/boardStorage";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
+import { CatMascot, PawLoader } from "./ui/CatMascot";
 import { FrameTargets } from "./ui/FrameTargets";
 import { ItemPanel, type ItemAction } from "./ui/ItemPanel";
 import { LayersPanel, ThumbStrip } from "./ui/LayersPanel";
@@ -348,6 +349,7 @@ export default function BoothApp() {
     return (
       <main className={s.page}>
         <div className={s.endCard}>
+          <CatMascot mood="happy" />
           <h1 className={s.title}>ขอบคุณที่ใช้บริการ</h1>
           <p className={s.sub}>session นี้จบแล้ว ส่งรูปที่เซฟไว้ให้พนักงานเพื่อพิมพ์ได้เลย</p>
         </div>
@@ -359,6 +361,7 @@ export default function BoothApp() {
     return (
       <main className={s.page}>
         <div className={s.endCard}>
+          <PawLoader label="กำลังเปิดงาน" />
           <p className={s.sub}>กำลังเปิดงาน…</p>
         </div>
       </main>

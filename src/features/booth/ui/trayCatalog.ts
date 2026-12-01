@@ -1,4 +1,4 @@
-import { BACKGROUNDS, STICKERS } from "../canvas/builtin";
+import { BACKGROUNDS, CAT_STICKERS, STICKERS } from "../canvas/builtin";
 import { sortCategories, type LibraryAsset } from "@/features/library/types";
 import { FRAME_SPECS, FRAME_STYLES } from "../model/frames";
 import type { Item, ItemKind } from "../model/types";
@@ -11,7 +11,7 @@ export interface TrayEntry {
 }
 
 const sticker = (id: string): TrayEntry => {
-  const st = STICKERS.find((x) => x.id === id)!;
+  const st = [...STICKERS, ...CAT_STICKERS].find((x) => x.id === id)!;
   return { key: `sticker:${id}`, name: st.name, init: { kind: "sticker", assetId: id } };
 };
 
@@ -41,9 +41,10 @@ export interface TrayTab {
 }
 
 export const TRAY_TABS: TrayTab[] = [
-  { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, sticker("star"), sticker("heart"), TEXTS[0], TEXTS[2], sticker("flower"), TEXTS[3]] },
+  { id: "rec", name: "แนะนำ", entries: [...FRAMES.slice(0, 2), FRAMES.find((f) => f.key === "frame:instaxMini")!, FRAMES.find((f) => f.key === "frame:heart")!, sticker("cat-face"), sticker("cat-paw"), sticker("star"), sticker("heart"), TEXTS[0], TEXTS[2], sticker("flower"), TEXTS[3]] },
   { id: "frame", name: "กรอบรูป", entries: FRAMES },
   { id: "text", name: "ข้อความ", entries: TEXTS },
+  { id: "cat", name: "ชุดแมว", entries: CAT_STICKERS.map((s) => sticker(s.id)) },
   { id: "sticker", name: "สติ๊กเกอร์", entries: STICKERS.map((s) => sticker(s.id)) },
   { id: "paper", name: "กระดาษลาย", entries: PAPERS },
 ];
@@ -82,6 +83,7 @@ export function buildTrayTabs(lib: LibraryAsset[], categoryOrder: string[] = [])
     tab("frame"),
     tab("text"),
     ...shopTabs,
+    tab("cat"),
     shopTabs.length ? { ...basic, name: "พื้นฐาน" } : basic,
     { ...paperTab, entries: [...shopPapers, ...paperTab.entries] },
   ];

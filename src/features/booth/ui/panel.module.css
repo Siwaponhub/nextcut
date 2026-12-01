@@ -456,3 +456,30 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* หูแมวบนแผงหลัก (ธีมแมว · ไม่ใส่ตอนถาดเต็มจอ) */
+:global(html:not([data-booth-theme="pastel"])) .panel:not(.trayFull) {
+  position: relative;
+  isolation: isolate;
+}
+:global(html:not([data-booth-theme="pastel"])) .panel:not(.trayFull)::before,
+:global(html:not([data-booth-theme="pastel"])) .panel:not(.trayFull)::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(135deg, var(--b-nose) 0 38%, var(--b-surface) 38%);
+  border: 3px solid var(--b-ink);
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 6px 0 0 0;
+  transform: rotate(45deg);
+  z-index: -1;
+}
+:global(html:not([data-booth-theme="pastel"])) .panel:not(.trayFull)::before {
+  left: 26px;
+}
+:global(html:not([data-booth-theme="pastel"])) .panel:not(.trayFull)::after {
+  right: 26px;
+}
