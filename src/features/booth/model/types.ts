@@ -24,7 +24,9 @@ export interface Transform {
   rot: number;
 }
 
-export type ItemKind = "sticker" | "polaroid" | "strip" | "label" | "text" | "beads" | "paper";
+import type { FrameStyle } from "./frames";
+
+export type ItemKind = "sticker" | "polaroid" | "strip" | "frame" | "label" | "text" | "beads" | "paper";
 
 interface ItemBase extends Transform {
   id: string;
@@ -41,7 +43,9 @@ export interface StickerItem extends ItemBase {
 
 /** กรอบรูปที่ลากได้ (คอลลาจ) · photos = id รูปในเครื่อง (IndexedDB) ตามลำดับช่อง */
 export interface FrameItem extends ItemBase {
-  kind: "polaroid" | "strip";
+  /** polaroid / strip = แบบเดิม · frame = แบบใหม่ตาม style (model/frames.ts) */
+  kind: "polaroid" | "strip" | "frame";
+  style?: FrameStyle;
   photos: (string | null)[];
   /** การเลื่อน/ซูมรูปในแต่ละช่อง (ไม่มี = กลางช่อง เต็มช่อง · บอร์ดเก่าไม่มีช่องนี้) */
   fits?: (PhotoFit | null)[];

@@ -1,10 +1,11 @@
 import { getLayout, paperInches, UNITS_PER_INCH, type LayoutDef } from "./layouts";
+import { FRAME_SPECS, isFrameStyle, type FrameStyle } from "./frames";
 import type { Board, CutLine, FrameItem, Item, ItemKind, Orientation, PhotoFit, PhotoSlot, Point, Size, Transform } from "./types";
 
 export const DEFAULT_FIT: PhotoFit = { panX: 0, panY: 0, zoom: 1 };
 
 /** ชิ้นที่เป็นกรอบรูป (มีช่องใส่รูป) */
-export const isFrame = (it: Item): it is FrameItem => it.kind === "polaroid" || it.kind === "strip";
+export const isFrame = (it: Item): it is FrameItem => it.kind === "polaroid" || it.kind === "strip" || it.kind === "frame";
 
 /** การเลื่อน/ซูมของรูปในช่องที่ i ของกรอบ */
 export const frameFit = (it: FrameItem, i: number): PhotoFit => it.fits?.[i] ?? DEFAULT_FIT;
@@ -33,6 +34,7 @@ export const BASE_SIZE: Record<ItemKind, Size> = {
   sticker: { w: 42, h: 42 },
   polaroid: { w: 84, h: 100 },
   strip: { w: 58, h: 142 },
+  frame: { w: 84, h: 100 },
   label: { w: 116, h: 36 },
   text: { w: 128, h: 32 },
   beads: { w: 98, h: 28 },
@@ -71,7 +73,13 @@ export function createBoard(layoutId: string, background = "cream"): Board {
   return board;
 }
 
-function newFrame(kind: "polaroid" | "strip"): FrameItem {
+function newFrame(kind: FrameItem["kind"], style?: FrameStyle): FrameItem {
+  if (kind === "frame") {
+    const st = isFrameStyle(style) ? style : "instaxMini";
+    const spec = FRAME_SPECS[st];
+    const cells = spec.cells(spec.size.w, spec.size.h).length;
+    return { id: uid("it_"), kind, style: st, x: 0, y: 0, s: 1, rot: 0, w: spec.size.w, h: spec.size.h, photos: Array(cells).fill(null), color: spec.color };
+  }
   const b = BASE_SIZE[kind];
   return { id: uid("it_"), kind, x: 0, y: 0, s: 1, rot: 0, w: b.w, h: b.h, photos: kind === "strip" ? [null, null, null, null] : [null], color: "#ffffff" };
 }
@@ -93,6 +101,8 @@ export function createItem(board: Board, init: Partial<Item> & { kind: ItemKind 
     case "polaroid":
     case "strip":
       return { ...newFrame(kind), ...pos, ...rest } as Item;
+    case "frame":
+      return { ...newFrame(kind, (rest as { style?: FrameStyle }).style), ...pos, ...rest } as Item;
     case "label":
       return { ...common, kind, text: "congratulation", fill: "#F6B8CC", ink: "#6E2B45", ...rest } as Item;
     case "text":
@@ -217,6 +227,7 @@ const KIND_NAME: Record<ItemKind, string> = {
   sticker: "สติ๊กเกอร์",
   polaroid: "โพลารอยด์",
   strip: "แถบรูป",
+  frame: "กรอบรูป",
   label: "ป้าย",
   text: "ข้อความ",
   beads: "ลูกปัด",
@@ -228,7 +239,9 @@ const KIND_NAME: Record<ItemKind, string> = {
  * ชื่อซ้ำกันใส่เลขต่อท้ายตามลำดับชั้น เช่น "หัวใจ 2"
  */
 export function itemNames(board: Board, stickerName: (assetId: string) => string = (id) => id): Map<string, string> {
-  const base = board.items.map((it) => (it.kind === "sticker" ? stickerName(it.assetId) : KIND_NAME[it.kind]));
+  const base = board.items.map((it) =>
+    it.kind === "sticker" ? stickerName(it.assetId) : it.kind === "frame" && isFrameStyle(it.style) ? FRAME_SPECS[it.style].name : KIND_NAME[it.kind],
+  );
   const total = new Map<string, number>();
   base.forEach((n) => total.set(n, (total.get(n) ?? 0) + 1));
   const seen = new Map<string, number>();
@@ -243,7 +256,11 @@ export function itemNames(board: Board, stickerName: (assetId: string) => string
 }
 
 /** ช่องรูปในกรอบรูปที่ลากได้ เป็นพิกัดของชิ้น (กึ่งกลาง 0,0 ก่อนสเกล) เรียงตามลำดับ photos */
-export function frameCells(it: { kind: "polaroid" | "strip"; w: number; h: number }): { x: number; y: number; w: number; h: number }[] {
+export function frameCells(it: { kind: FrameItem["kind"]; style?: FrameStyle; w: number; h: number }): { x: number; y: number; w: number; h: number }[] {
+  if (it.kind === "frame") {
+    const spec = FRAME_SPECS[isFrameStyle(it.style) ? it.style : "instaxMini"];
+    return spec.cells(it.w, it.h).map((c) => ({ x: c.x - it.w / 2, y: c.y - it.h / 2, w: c.w, h: c.h }));
+  }
   if (it.kind === "polaroid") {
     const m = it.w * 0.07;
     const side = it.w - 2 * m;

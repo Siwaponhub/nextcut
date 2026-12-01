@@ -1,4 +1,5 @@
 import { boardSize, frameCells, frameFit } from "../model/board";
+import { FRAME_SPECS, isFrameStyle, shapePath } from "../model/frames";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
 import { getBackground, getSticker } from "./builtin";
@@ -144,11 +145,64 @@ function noShadow(ctx: CanvasRenderingContext2D) {
 }
 
 function drawFrame(ctx: CanvasRenderingContext2D, it: FrameItem, o: DrawOptions) {
+  const spec = it.kind === "frame" ? FRAME_SPECS[isFrameStyle(it.style) ? it.style : "instaxMini"] : null;
+  const x0 = -it.w / 2;
+  const y0 = -it.h / 2;
   shadow(ctx, o);
   ctx.fillStyle = it.color;
-  ctx.fillRect(-it.w / 2, -it.h / 2, it.w, it.h);
+  if (spec) {
+    ctx.beginPath();
+    shapePath(ctx, spec.body, x0, y0, it.w, it.h);
+    ctx.fill();
+  } else ctx.fillRect(x0, y0, it.w, it.h);
   noShadow(ctx);
-  frameCells(it).forEach((c, i) => drawCell(ctx, c.x, c.y, c.w, c.h, it.photos[i] ?? null, frameFit(it, i), o));
+  if (spec?.extra === "sprockets") drawSprockets(ctx, it);
+  frameCells(it).forEach((c, i) => {
+    if (!spec || spec.cell === "rect") return drawCell(ctx, c.x, c.y, c.w, c.h, it.photos[i] ?? null, frameFit(it, i), o);
+    // ช่องทรงวงกลม/หัวใจ/โค้ง: ตัดขอบตามรูปทรงก่อนวาดรูป
+    ctx.save();
+    ctx.beginPath();
+    shapePath(ctx, spec.cell, c.x, c.y, c.w, c.h);
+    ctx.clip();
+    drawCell(ctx, c.x, c.y, c.w, c.h, it.photos[i] ?? null, frameFit(it, i), o);
+    ctx.restore();
+  });
+  if (spec?.extra === "tape") drawTape(ctx, it);
+}
+
+/** รูหนามเตยสองข้างของฟิล์ม */
+function drawSprockets(ctx: CanvasRenderingContext2D, it: FrameItem) {
+  const hw = it.w * 0.07;
+  const hh = it.w * 0.05;
+  const step = hh * 2.2;
+  const n = Math.floor((it.h - step) / step);
+  const top = -it.h / 2 + (it.h - n * step) / 2 + (step - hh) / 2;
+  ctx.fillStyle = "#f4efe6";
+  for (const cx of [-it.w / 2 + it.w * 0.065, it.w / 2 - it.w * 0.065 - hw]) {
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath();
+      ctx.roundRect(cx, top + i * step, hw, hh, hh * 0.25);
+      ctx.fill();
+    }
+  }
+}
+
+/** เทปใสแปะสองมุม (ซ้ายบน / ขวาล่าง) */
+function drawTape(ctx: CanvasRenderingContext2D, it: FrameItem) {
+  const tw = it.w * 0.34;
+  const th = it.w * 0.11;
+  ctx.fillStyle = "rgba(246, 232, 196, 0.72)";
+  const spots: [number, number][] = [
+    [-it.w / 2 + tw * 0.18, -it.h / 2 + th * 0.2],
+    [it.w / 2 - tw * 0.18, it.h / 2 - th * 0.2],
+  ];
+  for (const [x, y] of spots) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((-35 * Math.PI) / 180);
+    ctx.fillRect(-tw / 2, -th / 2, tw, th);
+    ctx.restore();
+  }
 }
 
 function drawSticker(ctx: CanvasRenderingContext2D, it: Item & { kind: "sticker" }, o: DrawOptions) {
@@ -289,6 +343,7 @@ export function drawItem(ctx: CanvasRenderingContext2D, it: Item, o: DrawOptions
   switch (it.kind) {
     case "polaroid":
     case "strip":
+    case "frame":
       drawFrame(ctx, it, o);
       break;
     case "sticker":
