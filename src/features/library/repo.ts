@@ -45,7 +45,7 @@ export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): 
     (snap) => {
       const d = snap.data() ?? {};
       const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x: unknown): x is string => typeof x === "string") : []);
-      onData({ disabledLayouts: strings(d.disabledLayouts), categoryOrder: strings(d.categoryOrder) });
+      onData({ disabledLayouts: strings(d.disabledLayouts), categoryOrder: strings(d.categoryOrder), disabledFonts: strings(d.disabledFonts) });
     },
     () => onData(EMPTY_SETTINGS),
   );
@@ -53,6 +53,10 @@ export function subscribeLibrarySettings(onData: (s: LibrarySettings) => void): 
 
 export async function setDisabledLayouts(ids: string[]): Promise<void> {
   await setDoc(doc(firestore(), "publicConfig", "library"), { disabledLayouts: ids }, { merge: true });
+}
+
+export async function setDisabledFonts(ids: string[]): Promise<void> {
+  await setDoc(doc(firestore(), "publicConfig", "library"), { disabledFonts: ids.slice(0, 40) }, { merge: true });
 }
 
 export async function setCategoryOrder(order: string[]): Promise<void> {

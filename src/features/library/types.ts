@@ -40,9 +40,11 @@ export interface LibrarySettings {
   disabledLayouts: string[];
   /** ลำดับแท็บหมวดสติ๊กเกอร์ที่ลูกค้าเห็น (หมวดที่ไม่อยู่ในรายการต่อท้ายตามลำดับที่นำเข้า) */
   categoryOrder: string[];
+  /** ฟอนต์ที่ปิดไว้ (id ใน booth/model/fonts.ts) */
+  disabledFonts: string[];
 }
 
-export const EMPTY_SETTINGS: LibrarySettings = { disabledLayouts: [], categoryOrder: [] };
+export const EMPTY_SETTINGS: LibrarySettings = { disabledLayouts: [], categoryOrder: [], disabledFonts: [] };
 
 /** เรียงหมวดตามที่ตั้งไว้ · หมวดที่ยังไม่ได้เรียงต่อท้ายตามลำดับเดิม · หมวดในรายการที่ไม่มีของแล้วตัดทิ้ง */
 export function sortCategories(cats: string[], order: string[]): string[] {

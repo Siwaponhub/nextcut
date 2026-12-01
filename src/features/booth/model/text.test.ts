@@ -29,7 +29,7 @@ describe("textBox", () => {
     const two = textBox("text", "abcd\nabcdefgh", { h: 32, size: 20 }, measure);
     expect(one.w).toBeCloseTo(4 * 10 + 10);
     expect(two.w).toBeCloseTo(8 * 10 + 10);
-    expect(two.h).toBeCloseTo(2 * one.h - 20 * 0.2);
+    expect(two.h - one.h).toBeCloseTo(20 * 1.2);
   });
   it("ป้าย: สูงเท่าเดิม กว้างตามข้อความแต่ไม่แคบกว่าขั้นต่ำ", () => {
     expect(textBox("label", "ab", { h: 36 }, measure)).toEqual({ w: 36 * 1.8, h: 36 });

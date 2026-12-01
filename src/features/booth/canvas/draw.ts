@@ -1,5 +1,6 @@
 import { boardSize, frameCells, frameFit } from "../model/board";
 import { FRAME_SPECS, isFrameStyle, shapePath } from "../model/frames";
+import { fontDef } from "../model/fonts";
 import { graphemes, LABEL_TEXT, LINE_HEIGHT } from "../model/text";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
@@ -259,7 +260,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, it: Item & { kind: "label" }, 
   ctx.fillStyle = it.ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `600 ${h * LABEL_TEXT}px ${fontFamily(o, it.font)}`;
+  ctx.font = fontCss(o, it.font, h * LABEL_TEXT);
   ctx.fillText(it.text, 0, h * 0.02, w - h * 0.5);
 }
 
@@ -269,13 +270,18 @@ export function fontFamily(o: Pick<DrawOptions, "fonts">, id: string | undefined
   return o.fonts.byId?.(id) ?? (id === "Mitr" ? o.fonts.head : o.fonts.body);
 }
 
+/** ค่า ctx.font ของชิ้น: น้ำหนักตามฟอนต์ที่ฝังไว้ (ไม่มี = 600 แบบเดิม) */
+export function fontCss(o: Pick<DrawOptions, "fonts">, id: string | undefined, px: number): string {
+  return `${fontDef(id)?.weight ?? 600} ${px}px ${fontFamily(o, id)}`;
+}
+
 function drawText(ctx: CanvasRenderingContext2D, it: Item & { kind: "text" }, o: DrawOptions) {
   const size = it.size ?? it.h * 0.72;
   const lines = it.text.split("\n");
   const lh = size * LINE_HEIGHT;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `600 ${size}px ${fontFamily(o, it.font)}`;
+  ctx.font = fontCss(o, it.font, size);
   ctx.lineJoin = "round";
   lines.forEach((line, i) => {
     const y = (i - (lines.length - 1) / 2) * lh;

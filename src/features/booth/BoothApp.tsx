@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { BoardCanvas, readFonts } from "./canvas/BoardCanvas";
 import { exportBoardPng, exportFileName, saveOrShare } from "./canvas/export";
@@ -23,6 +23,7 @@ import {
   isFrame,
   itemNames,
   migrateBoard,
+  patchItem,
   photoCapacity,
   referencedPhotoIds,
   removeItem,
@@ -34,7 +35,9 @@ import {
 } from "./model/board";
 import { canRedo, canUndo, commit, createHistory, end, redo, replace, undo } from "./model/history";
 import { getLayout } from "./model/layouts";
-import type { Board, Point } from "./model/types";
+import type { Board, Item, Point } from "./model/types";
+import { availableFonts, DEFAULT_LABEL_FONT, DEFAULT_TEXT_FONT } from "./model/fonts";
+import { TextSheet, type TextLikeItem, type TextPatch } from "./ui/TextSheet";
 import { loadBoard, loadPhotoBlobs, pruneOldSessions, prunePhotos, saveBoard, savePhoto, type FlowStep } from "./persist/boardStorage";
 import { loadPhotos, pickImageFiles } from "./photos";
 import { BackgroundPicker } from "./ui/BackgroundPicker";
@@ -69,7 +72,9 @@ function useRemaining(endsAt: number | null): string | null {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-type Panel = "none" | "tray" | "bg" | "layers";
+type Panel = "none" | "tray" | "bg" | "layers" | "text";
+
+const isTextLike = (it: Item | null): it is TextLikeItem => !!it && (it.kind === "text" || it.kind === "label" || it.kind === "beads");
 
 const Icon = ({ d }: { d: string[] }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -94,6 +99,9 @@ export default function BoothApp() {
   const board = hist.present;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("none");
+  // ฟอนต์/สีล่าสุดที่ลูกค้าเลือก (ใช้กับข้อความชิ้นถัดไปใน session นี้)
+  const [lastText, setLastText] = useState({ font: DEFAULT_TEXT_FONT, color: "#ffffff", outline: true });
+  const [lastLabel, setLastLabel] = useState({ font: DEFAULT_LABEL_FONT, fill: "#F6B8CC", ink: "#6E2B45" });
   // กรอบรูปที่เลือก: แพดคุมทั้งกรอบ หรือรูปในช่องที่ cell
   const [frameTarget, setFrameTarget] = useState<{ id: string; cell: number } | null>(null);
   const [preview, setPreview] = useState(false);
@@ -270,11 +278,27 @@ export default function BoothApp() {
   };
 
   const onTrayPick = (e: TrayEntry) => {
-    const item = createItem(board, e.init);
+    // ข้อความใหม่ใช้ฟอนต์/สีล่าสุด · ป้ายสำเร็จรูปในถาดยังกำหนดคู่สีของตัวเอง
+    const init =
+      e.init.kind === "text" ? { ...e.init, ...lastText } : e.init.kind === "label" ? { ...e.init, font: lastLabel.font } : e.init;
+    const item = createItem(board, init);
     change((b) => addItem(b, item));
     setRecent((r) => pushRecent(r, e.key));
     select(item.id);
+    // ข้อความ/ป้าย/ลูกปัด: เปิดแผ่นพิมพ์ทันที
+    if (isTextLike(item)) setPanel("text");
   };
+
+  /** แก้จากแผ่นพิมพ์: ทุกการเปลี่ยนรวมเป็นย้อนกลับครั้งเดียวตอนกด "เสร็จ" */
+  const onTextChange = useCallback(
+    (id: string, kind: Item["kind"], p: TextPatch) => {
+      live((b) => patchItem(b, id, p as Partial<Item>));
+      if (kind === "text" && (p.font || p.color || p.outline !== undefined))
+        setLastText((l) => ({ font: p.font ?? l.font, color: p.color ?? l.color, outline: p.outline ?? l.outline }));
+      if (kind === "label" && (p.font || p.fill)) setLastLabel((l) => ({ font: p.font ?? l.font, fill: p.fill ?? l.fill, ink: p.ink ?? l.ink }));
+    },
+    [],
+  );
 
   /**
    * เซฟรูป: ตรวจสิทธิ์กับ session → วาดใหม่ที่ 1200×1800 (300 dpi) → แชร์/ดาวน์โหลด → แจ้ง session ว่าเซฟแล้ว
@@ -454,6 +478,23 @@ export default function BoothApp() {
         onClose={() => setPanel("none")}
       />
     );
+  } else if (effectivePanel === "text" && isTextLike(selected)) {
+    const id = selected.id;
+    const kind = selected.kind;
+    side = (
+      <TextSheet
+        key={id}
+        item={selected}
+        fonts={availableFonts(library.settings.disabledFonts)}
+        onChange={(p) => onTextChange(id, kind, p)}
+        onDone={() => {
+          settle();
+          // ลบข้อความจนว่าง = เอาชิ้นออก
+          if (!selected.text.trim()) change((b) => removeItem(b, id));
+          setPanel("none");
+        }}
+      />
+    );
   } else if (selectedSlot) {
     side = (
       <SlotPanel
@@ -504,6 +545,7 @@ export default function BoothApp() {
           onAction={onItemAction}
           onAddPhotos={isFrame(selected) ? () => pickInto({ frameId: selected.id }) : undefined}
           targets={frameTabs}
+          onEditText={isTextLike(selected) ? () => setPanel("text") : undefined}
         />
       </>
     );

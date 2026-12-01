@@ -12,7 +12,7 @@ const PROXY_BOX = 110;
 /** ร่างจำลองของชิ้นที่เลือก: หมุนและย่อขยายตามของจริง (ใหญ่สุด 1.8 เท่า) */
 function Proxy({ item, photos }: { item: Item; photos: PhotoMap }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const fonts = useFontsReady(ref);
+  const fonts = useFontsReady(ref, (item.kind === "text" || item.kind === "label") && item.font ? [item.font] : []);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
@@ -50,9 +50,12 @@ export function ItemPanel({
   onGestureEnd,
   onAction,
   onAddPhotos,
+  onEditText,
   strip,
   targets,
 }: {
+  /** ข้อความ/ป้าย/ลูกปัด: ปุ่ม "แก้ข้อความ" */
+  onEditText?: () => void;
   /** กรอบรูป: ปุ่มเลือก กรอบ/รูป n ว่าแพดคุมอะไร */
   targets?: React.ReactNode;
   /** แถบรูปย่อทุกชิ้น (สลับชิ้น) แสดงเหนือแพด */
@@ -164,6 +167,11 @@ export function ItemPanel({
         {onAddPhotos && (
           <button type="button" className={s.accent} onClick={onAddPhotos}>
             ใส่รูป
+          </button>
+        )}
+        {onEditText && (
+          <button type="button" className={s.accent} onClick={onEditText}>
+            แก้ข้อความ
           </button>
         )}
         <button type="button" onClick={() => onAction("front")}>

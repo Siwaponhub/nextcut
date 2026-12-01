@@ -50,7 +50,8 @@ export function textBox(kind: TextKind, text: string, cur: { h: number; size?: n
     const lines = text.split("\n");
     const widest = Math.max(...lines.map((l) => measure(l, size)), size);
     // เผื่อขอบตัวอักษร (stroke) ซ้าย-ขวา
-    return { w: widest + size * 0.5, h: lines.length * size * LINE_HEIGHT + size * 0.2 };
+    // เผื่อสระ/วรรณยุกต์ไทยด้านบน-ล่าง
+    return { w: widest + size * 0.5, h: lines.length * size * LINE_HEIGHT + size * 0.5 };
   }
   if (kind === "label") {
     return { w: Math.max(cur.h * 1.8, measure(text, cur.h * LABEL_TEXT) + cur.h * 0.9), h: cur.h };

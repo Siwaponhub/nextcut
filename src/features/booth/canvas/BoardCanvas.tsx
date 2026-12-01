@@ -3,28 +3,42 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { boardSize } from "../model/board";
 import type { Board, Point } from "../model/types";
-import { drawBoard, type DrawOptions, type PhotoMap } from "./draw";
+import { boardFontIds, fontDef } from "../model/fonts";
+import { drawBoard, fontCss, type DrawOptions, type PhotoMap } from "./draw";
 
 /** ชื่อฟอนต์จริงที่ next/font สร้าง (อ่านจากตัวแปร CSS) เพื่อใช้กับ canvas */
-export function readFonts(el: HTMLElement): { head: string; body: string } {
+export function readFonts(el: HTMLElement): DrawOptions["fonts"] {
   const cs = getComputedStyle(el);
   return {
     head: cs.getPropertyValue("--font-booth-head").trim() || "sans-serif",
     body: cs.getPropertyValue("--font-booth-body").trim() || "sans-serif",
+    byId: (id) => {
+      const d = fontDef(id);
+      return d ? cs.getPropertyValue(d.cssVar).trim() || undefined : undefined;
+    },
   };
 }
 
-/** โหลดฟอนต์ไทยก่อนวาดข้อความบน canvas (ไม่อย่างนั้นได้ฟอนต์สำรอง) · คืนตัวนับที่เพิ่มเมื่อโหลดเสร็จ */
-export function useFontsReady(ref: React.RefObject<HTMLElement | null>): number {
+/** โหลดฟอนต์ตาม id ให้พร้อมวาดบน canvas (ฟอนต์ที่ไม่โหลดล่วงหน้า) */
+export function loadFontIds(fonts: DrawOptions["fonts"], ids: string[], sample = "กขAa♡"): Promise<unknown> {
+  return Promise.all(ids.map((id) => document.fonts.load(fontCss({ fonts }, id, 40), sample))).catch(() => undefined);
+}
+
+/**
+ * โหลดฟอนต์ไทยก่อนวาดข้อความบน canvas (ไม่อย่างนั้นได้ฟอนต์สำรอง) · คืนตัวนับที่เพิ่มเมื่อโหลดเสร็จ
+ * ids = ฟอนต์ที่ลูกค้าเลือกใช้ (โหลดเพิ่มเมื่อรายการเปลี่ยน)
+ */
+export function useFontsReady(ref: React.RefObject<HTMLElement | null>, ids: string[] = []): number {
   const [n, setN] = useState(0);
+  const key = ids.join("|");
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const f = readFonts(el);
-    Promise.all([document.fonts.load(`600 20px ${f.body}`, "ก"), document.fonts.load(`500 20px ${f.head}`, "ก")])
+    Promise.all([document.fonts.load(`600 20px ${f.body}`, "ก"), document.fonts.load(`500 20px ${f.head}`, "ก"), loadFontIds(f, key ? key.split("|") : [])])
       .catch(() => undefined)
       .then(() => setN((x) => x + 1));
-  }, [ref]);
+  }, [ref, key]);
   return n;
 }
 
@@ -62,7 +76,7 @@ export function BoardCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const down = useRef<{ x: number; y: number; id: number } | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const fontsReady = useFontsReady(boxRef);
+  const fontsReady = useFontsReady(boxRef, boardFontIds(board));
 
   useEffect(() => {
     const el = boxRef.current;

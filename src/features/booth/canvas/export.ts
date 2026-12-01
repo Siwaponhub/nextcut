@@ -1,6 +1,8 @@
 import { boardSize, EXPORT_SCALE } from "../model/board";
 import type { Board } from "../model/types";
-import { drawBoard, type PhotoMap } from "./draw";
+import { boardFontIds } from "../model/fonts";
+import { loadFontIds } from "./BoardCanvas";
+import { drawBoard, type DrawOptions, type PhotoMap } from "./draw";
 import { withDpi } from "./pngDpi";
 
 /** ความละเอียดของไฟล์ที่ส่งออก (4×6 นิ้ว ที่ 300 dpi = 1200×1800 px) */
@@ -10,8 +12,12 @@ export const EXPORT_DPI = 300;
  * วาดบอร์ดใหม่ที่ขนาดจริง (ไม่มีเส้นตัด/เส้นเลือก) แล้วได้ไฟล์ PNG พร้อมข้อมูล 300 dpi
  * รอฟอนต์ไทยโหลดก่อนวาด ไม่อย่างนั้นข้อความจะเป็นฟอนต์สำรอง
  */
-export async function exportBoardPng(board: Board, photos: PhotoMap, fonts: { head: string; body: string }): Promise<Blob> {
-  await Promise.all([document.fonts.load(`600 40px ${fonts.body}`, "กa♡"), document.fonts.load(`500 40px ${fonts.head}`, "กa")]).catch(() => undefined);
+export async function exportBoardPng(board: Board, photos: PhotoMap, fonts: DrawOptions["fonts"]): Promise<Blob> {
+  await Promise.all([
+    document.fonts.load(`600 40px ${fonts.body}`, "กa♡"),
+    document.fonts.load(`500 40px ${fonts.head}`, "กa"),
+    loadFontIds(fonts, boardFontIds(board)),
+  ]).catch(() => undefined);
   const { w, h } = boardSize(board.orientation);
   const canvas = document.createElement("canvas");
   canvas.width = w * EXPORT_SCALE;

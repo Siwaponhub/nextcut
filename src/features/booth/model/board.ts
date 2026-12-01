@@ -328,6 +328,11 @@ export function setSlotFit(board: Board, slotId: string, fit: PhotoSlot["fit"]):
   return { ...board, slots: board.slots.map((s) => (s.id === slotId ? { ...s, fit } : s)) };
 }
 
+/** แก้ค่าของชิ้น (ข้อความ ฟอนต์ สี ขนาดกล่อง) */
+export function patchItem(board: Board, id: string, patch: Partial<Item>): Board {
+  return { ...board, items: board.items.map((it) => (it.id === id ? ({ ...it, ...patch } as Item) : it)) };
+}
+
 /** ใส่รูปลงกรอบรูปที่ลากได้: เติมช่องว่างก่อน ถ้าเต็มแล้วแทนที่ตั้งแต่ช่องแรก · ช่องที่ได้รูปใหม่รีเซ็ตการเลื่อน/ซูม */
 export function fillFrame(board: Board, itemId: string, photoIds: string[]): Board {
   return {
