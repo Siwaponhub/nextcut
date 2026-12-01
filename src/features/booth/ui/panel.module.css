@@ -718,15 +718,31 @@
   place-items: center;
 }
 
-/* สีกรอบรูป: แถวเดียว เลื่อนได้ */
-.colorStrip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  flex: 0 0 auto;
-  padding: 4px 2px;
+/* สีกรอบ: จุดสีบนหัวแผง · แตะแล้วแถบสีลอยทับใต้หัวแผง */
+.panel {
+  position: relative;
 }
-.colorStrip .swatch {
-  flex: 0 0 auto;
+.colorDot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--b-ink);
+  box-sizing: border-box;
+}
+.colorPop {
+  position: absolute;
+  top: 62px;
+  left: 10px;
+  right: 10px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 3px solid var(--b-ink);
+  background: var(--b-surface);
+  box-shadow: 0 6px 16px rgba(74, 43, 55, 0.22);
+  animation: sheetUp 0.18s ease-out backwards;
 }

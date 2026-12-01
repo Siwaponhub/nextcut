@@ -83,6 +83,8 @@ export function ItemPanel({
   onAddPhotos?: () => void;
 }) {
   const [fine, setFine] = useState(true);
+  /** แถบสีกรอบ: เปิดเมื่อแตะจุดสี แล้วลอยทับแพด (ไม่ดันเลย์เอาต์) */
+  const [colorsOpen, setColorsOpen] = useState(false);
   const [pucks, setPucks] = useState<Point[]>([]);
   const ptrs = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture | null>(null);
@@ -145,6 +147,18 @@ export function ItemPanel({
         {/* ไม่แสดงชื่อชิ้น (ชื่ออยู่ที่ aria-label ของแผง) · แสดงแค่จำนวนสำเนาถ้าใส่ทุกใบ */}
         <span className={s.title}>{linkedCount > 1 && <span className={s.linkBadge}>×{linkedCount}</span>}</span>
         {/* ความไวของแพด: เต่า = ละเอียด · กระต่าย = เร็ว */}
+        {frameColor && (
+          <button
+            type="button"
+            className={`${s.chip} ${s.iconChip}`}
+            aria-expanded={colorsOpen}
+            onClick={() => setColorsOpen((v) => !v)}
+            aria-label="สีกรอบ"
+            title="สีกรอบ"
+          >
+            <span className={s.colorDot} style={{ background: frameColor.value }} />
+          </button>
+        )}
         <button type="button" className={`${s.chip} ${s.iconChip}`} aria-pressed={fine} onClick={() => setFine(true)} aria-label="ละเอียด (ขยับช้า)" title="ละเอียด">
           🐢
         </button>
@@ -153,8 +167,8 @@ export function ItemPanel({
         </button>
       </div>
       {pieceMap}
-      {frameColor && (
-        <div className={s.colorStrip} role="radiogroup" aria-label="สีกรอบ">
+      {frameColor && colorsOpen && (
+        <div className={s.colorPop} role="radiogroup" aria-label="สีกรอบ">
           {FRAME_COLORS.map((c) => (
             <button
               key={c}
@@ -163,7 +177,10 @@ export function ItemPanel({
               aria-checked={frameColor.value.toLowerCase() === c.toLowerCase()}
               className={s.swatch}
               style={{ background: c }}
-              onClick={() => frameColor.onPick(c)}
+              onClick={() => {
+                frameColor.onPick(c);
+                setColorsOpen(false);
+              }}
               aria-label={`สีกรอบ ${c}`}
             />
           ))}
