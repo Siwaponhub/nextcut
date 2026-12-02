@@ -56,20 +56,19 @@ export function BackgroundPicker({
       </div>
       <div className={s.trayGrid}>
         {shop.map((a) => (
-          <button key={a.id} type="button" className={s.tile} aria-pressed={`lib:${a.id}` === value} onClick={() => onPick(`lib:${a.id}`)}>
-            <span className={s.tileBox}>
+          // ไม่แสดงชื่อ (ชื่อไฟล์ยาวและไม่สื่ออะไร) · ดูจากรูปเอา · ชื่อยังอยู่ใน aria-label
+          <button key={a.id} type="button" className={s.tile} aria-pressed={`lib:${a.id}` === value} onClick={() => onPick(`lib:${a.id}`)} aria-label={a.name}>
+            <span className={s.tileBox} data-on={`lib:${a.id}` === value || undefined}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={a.src} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 12, display: "block" }} />
             </span>
-            <span className={s.tileName}>{a.name}</span>
           </button>
         ))}
         {BACKGROUNDS.map((b) => (
-          <button key={b.id} type="button" className={s.tile} aria-pressed={b.id === value} onClick={() => onPick(b.id)}>
+          <button key={b.id} type="button" className={s.tile} aria-pressed={b.id === value} onClick={() => onPick(b.id)} aria-label={b.name}>
             <span className={s.tileBox} data-on={b.id === value || undefined}>
               <Swatch id={b.id} />
             </span>
-            <span className={s.tileName}>{b.name}</span>
           </button>
         ))}
       </div>
