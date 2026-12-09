@@ -1,10 +1,11 @@
-import { applyTransform, boardSize, bringToFront, duplicateItem, hitTest, sendToBack, uid } from "./board";
-import type { Board, Item, Point } from "./types";
+import { applyTransform, boardSize, bringToFront, duplicateItem, fillPhotos, hitTest, isFrame, sendToBack, uid } from "./board";
+import type { Spot } from "./photoSpots";
+import type { Board, Item, PhotoSlot, Point } from "./types";
 
 /**
  * แต่งเหมือนกันทุกใบ (แบบตัดแบ่ง · PHOTOBOOTH_PLAN.md ข้อ 30)
  * ของที่ใส่ในใบหนึ่งได้สำเนาผูกกันในทุกใบ ตำแหน่งเดียวกันเทียบกับมุมของใบ · แก้ชิ้นไหนก็เกิดกับทุกสำเนา
- * รูปในกรอบ (photos / fits) ไม่คัดลอก แต่ละใบใส่รูปของตัวเอง
+ * รูป (ช่องของแบบ + รูปในกรอบที่ผูกกัน) ไม่ซิงก์ใน syncLinked แต่ผ่าน mirrorSpots เฉพาะตอนสวิตช์เปิด · ปิด = แต่ละใบใส่รูปของตัวเอง
  */
 
 export interface Piece {
@@ -239,4 +240,86 @@ export function hitVisible(board: Board, p: Point): Item | null {
   if (pieces.length < 2) return hitTest(board, p);
   const inside = (q: Piece) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
   return hitTest({ ...board, items: board.items.filter((it) => inside(clipPiece(pieces, it)!)) }, p);
+}
+
+// ---------- รูปเชื่อมกันทุกใบ (nextcut-requirements.md เรื่องที่ 2) ----------
+
+const slotPiece = (pieces: Piece[], s: PhotoSlot) => pieceAt(pieces, s.x + s.w / 2, s.y + s.h / 2);
+
+/** ช่องของแบบตำแหน่งเดียวกันในทุกใบ (รวมตัวเอง) */
+function slotTwins(board: Board, pieces: Piece[], sl: PhotoSlot): PhotoSlot[] {
+  const cx = sl.x + sl.w / 2;
+  const cy = sl.y + sl.h / 2;
+  const from = pieces[pieceAt(pieces, cx, cy)];
+  return pieces.flatMap((p) => {
+    const pt = mapPoint(from, p, cx, cy);
+    const t = board.slots.find((s) => pt.x >= s.x && pt.x <= s.x + s.w && pt.y >= s.y && pt.y <= s.y + s.h);
+    return t ? [t] : [];
+  });
+}
+
+/** รูปทั้งกรอบไปทุกสำเนาในกลุ่ม */
+function mirrorFrame(board: Board, frameId: string): Board {
+  const src = board.items.find((x) => x.id === frameId);
+  if (!src || !isFrame(src) || !src.link) return board;
+  const group = src.link.group;
+  return {
+    ...board,
+    items: board.items.map((it) => (it.id !== frameId && it.link?.group === group && isFrame(it) ? { ...it, photos: [...src.photos], fits: src.fits && [...src.fits] } : it)),
+  };
+}
+
+/** หลังแก้รูปในช่องเหล่านี้: ช่องตำแหน่งเดียวกันทุกใบได้รูป + การเลื่อน/ซูม/หมุนเดียวกัน · สวิตช์ปิด = ไม่ทำอะไร */
+export function mirrorSpots(board: Board, spots: Spot[]): Board {
+  if (!linkingOn(board)) return board;
+  const pieces = boardPieces(board);
+  return spots.reduce((b, s) => {
+    if (!("slotId" in s)) return mirrorFrame(b, s.frameId);
+    const src = b.slots.find((x) => x.id === s.slotId);
+    if (!src) return b;
+    const ids = new Set(slotTwins(b, pieces, src).map((t) => t.id));
+    return { ...b, slots: b.slots.map((x) => (ids.has(x.id) ? { ...x, photoId: src.photoId, fit: src.fit } : x)) };
+  }, board);
+}
+
+/** เติมรูปตามลำดับช่อง · สวิตช์เปิด = เติมใบแรก (กรอบที่ผูกกันนับชุดเดียว) แล้วคัดลอกไปทุกใบ */
+export function fillPhotosLinked(board: Board, photoIds: string[]): { board: Board; placed: number } {
+  if (!linkingOn(board)) return fillPhotos(board, photoIds);
+  const pieces = boardPieces(board);
+  const groups = new Set<string>();
+  const lead = (it: Item) => {
+    if (!it.link) return true;
+    if (groups.has(it.link.group)) return false;
+    groups.add(it.link.group);
+    return true;
+  };
+  const r = fillPhotos({ ...board, slots: board.slots.filter((s) => slotPiece(pieces, s) === 0), items: board.items.filter(lead) }, photoIds);
+  const slots = new Map(r.board.slots.map((s) => [s.id, s]));
+  const items = new Map(r.board.items.map((it) => [it.id, it]));
+  const merged = { ...board, slots: board.slots.map((s) => slots.get(s.id) ?? s), items: board.items.map((it) => items.get(it.id) ?? it) };
+  const spots: Spot[] = [...r.board.slots.map((s) => ({ slotId: s.id })), ...r.board.items.filter(isFrame).map((it) => ({ frameId: it.id, cell: 0 }))];
+  return { board: mirrorSpots(merged, spots), placed: r.placed };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** รูปแต่ละใบไม่เหมือนกัน (ช่องตำแหน่งเดียวกัน หรือกรอบที่ผูกกัน) */
+export function photosDiffer(board: Board): boolean {
+  if (!canLink(board)) return false;
+  const pieces = boardPieces(board);
+  const slotDiff = board.slots.some((sl) => slotTwins(board, pieces, sl).some((t) => t.photoId !== sl.photoId || (sl.photoId !== null && !same(t.fit, sl.fit))));
+  const frameDiff = board.items.some((it) => isFrame(it) && !!it.link && groupOf(board, it.id).some((m) => isFrame(m) && (!same(m.photos, it.photos) || !same(m.fits, it.fits))));
+  return slotDiff || frameDiff;
+}
+
+/** แยก -> เชื่อม: ใช้รูปของใบ k เป็นต้นแบบให้ทุกใบ แล้วเปิดสวิตช์ */
+export function relinkFrom(board: Board, k: number): Board {
+  const on = { ...board, linkNew: true };
+  if (!canLink(on)) return on;
+  const pieces = boardPieces(on);
+  const spots: Spot[] = [
+    ...on.slots.filter((s) => slotPiece(pieces, s) === k).map((s) => ({ slotId: s.id })),
+    ...on.items.filter((it) => isFrame(it) && it.link?.piece === k).map((it) => ({ frameId: it.id, cell: 0 })),
+  ];
+  return mirrorSpots(on, spots);
 }

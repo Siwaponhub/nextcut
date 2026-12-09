@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createBoard, createItem, patchItem } from "./board";
-import { addLinked, boardPieces, canLink, clipPiece, hitVisible, duplicateLinked, groupOf, pieceAt, removeLinked, reorderLinked, syncLinked, setPieces, piecesOf, transformLinked } from "./linked";
+import { createBoard, createItem, patchItem, setSlotFit, setSlotPhoto } from "./board";
+import { addLinked, boardPieces, canLink, clipPiece, hitVisible, duplicateLinked, fillPhotosLinked, groupOf, mirrorSpots, pieceAt, photosDiffer, relinkFrom, removeLinked, reorderLinked, syncLinked, setPieces, piecesOf, transformLinked } from "./linked";
 import type { Board, FrameItem } from "./types";
 
 const strips = () => createBoard("strips-2x4"); // ตัดแนวตั้งกลาง → 2 ใบ
@@ -116,5 +116,59 @@ describe("ตัดขอบตามใบ", () => {
     const b = { ...b0, items: [big] };
     expect(hitVisible(b, { x: w - 20, y: 100 })?.id).toBe(big.id);
     expect(hitVisible(b, { x: w + 20, y: 100 })).toBeNull();
+  });
+});
+
+describe("รูปเชื่อมกันทุกใบ", () => {
+  const photosOf = (b: Board) => b.slots.map((s) => s.photoId);
+
+  it("เติมรูป 4 รูปในสองแถบ 4 ช่อง → ทั้งสองแถบได้รูปเดียวกันตามลำดับช่อง", () => {
+    const r = fillPhotosLinked(strips(), ["a", "b", "c", "d"]);
+    expect(r.placed).toBe(4);
+    expect(photosOf(r.board)).toEqual(["a", "b", "c", "d", "a", "b", "c", "d"]);
+    expect(photosDiffer(r.board)).toBe(false);
+  });
+
+  it("แยกอยู่: เติมรูปแบบเดิม ทีละช่องทั้งบอร์ด", () => {
+    const r = fillPhotosLinked({ ...strips(), linkNew: false }, ["a", "b", "c", "d"]);
+    expect(photosOf(r.board)).toEqual(["a", "b", "c", "d", null, null, null, null]);
+  });
+
+  it("ใส่/ซูม/ลบรูปในช่องใบขวา → ช่องตำแหน่งเดียวกันใบซ้ายตาม", () => {
+    let b = strips();
+    const right = b.slots[5].id;
+    b = mirrorSpots(setSlotPhoto(b, right, "x"), [{ slotId: right }]);
+    expect(b.slots[1].photoId).toBe("x");
+    const fit = { panX: 0.1, panY: 0, zoom: 2, rot: 15 };
+    b = mirrorSpots(setSlotFit(b, right, fit), [{ slotId: right }]);
+    expect(b.slots[1].fit).toEqual(fit);
+    b = mirrorSpots(setSlotPhoto(b, right, null), [{ slotId: right }]);
+    expect(b.slots[1].photoId).toBeNull();
+  });
+
+  it("แยกอยู่: แก้ทีละใบ ไม่ตามกัน", () => {
+    const b0 = { ...strips(), linkNew: false };
+    const b = mirrorSpots(setSlotPhoto(b0, b0.slots[0].id, "x"), [{ slotId: b0.slots[0].id }]);
+    expect(b.slots[4].photoId).toBeNull();
+    expect(photosDiffer(b)).toBe(true);
+  });
+
+  it("แยก -> เชื่อม: ใช้ใบที่เลือกเป็นต้นแบบ", () => {
+    let b: Board = { ...cards(), linkNew: false };
+    b = setSlotPhoto(setSlotPhoto(b, b.slots[0].id, "a"), b.slots[2].id, "c");
+    const r = relinkFrom(b, 2);
+    expect(r.linkNew).toBe(true);
+    expect(photosOf(r)).toEqual(["c", "c", "c", "c"]);
+  });
+
+  it("กรอบรูปที่ผูกกัน: รูปในกรอบตามทุกใบ", () => {
+    const b0 = strips();
+    const frame = createItem(b0, { kind: "polaroid" }) as FrameItem;
+    const { board, id } = addLinked(b0, { ...frame, x: 40, y: 60 });
+    const b = mirrorSpots(
+      { ...board, items: board.items.map((it) => (it.id === id ? ({ ...it, photos: ["p"] } as FrameItem) : it)) },
+      [{ frameId: id, cell: 0 }],
+    );
+    expect(groupOf(b, id).map((m) => (m as FrameItem).photos[0])).toEqual(["p", "p"]);
   });
 });

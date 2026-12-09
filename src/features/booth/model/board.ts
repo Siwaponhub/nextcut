@@ -103,7 +103,7 @@ export function createBoard(layoutId: string, background = "cream"): Board {
     texts: [],
     cuts: l.cuts.map(([x1, y1, x2, y2]) => ({ x1: u(x1), y1: u(y1), x2: u(x2), y2: u(y2) })),
     locked: l.group === "cut",
-    items: textSlotsToItems(l.texts.map((t, i) => ({ id: `text${i + 1}`, x: u(t.rect[0]), y: u(t.rect[1]), w: u(t.rect[2]), h: u(t.rect[3]), text: t.text, size: u(t.size) }))),
+    items: [],
   };
   if (l.free) {
     // คอลลาจเริ่มด้วยกรอบรูปสองชิ้นให้ใส่รูปได้ทันที

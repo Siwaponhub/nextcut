@@ -12,7 +12,6 @@ import {
   DEFAULT_FIT,
   SCRAP_PRESETS,
   createScrapbook,
-  LAYOUT_TEXT_INK,
   migrateBoard,
   fillFrame,
   frameFit,
@@ -41,7 +40,7 @@ describe("แบบจัดรูป 16 แบบ", () => {
 
   it.each(LAYOUTS.map((l) => [l.id, l] as const))("%s: ช่องรูปและข้อความอยู่ในกระดาษ ไม่ทับกัน", (_, l) => {
     const p = paperInches(l.orientation);
-    const rects = [...l.cells, ...l.texts.map((t) => t.rect)];
+    const rects = l.cells;
     for (const [x, y, w, h] of rects) {
       expect(x).toBeGreaterThanOrEqual(0);
       expect(y).toBeGreaterThanOrEqual(0);
@@ -55,7 +54,7 @@ describe("แบบจัดรูป 16 แบบ", () => {
     expect(l.cuts.length).toBeGreaterThan(0);
     for (const [x1, y1, x2, y2] of l.cuts) {
       expect(Number.isInteger(x1) && Number.isInteger(y1) && Number.isInteger(x2) && Number.isInteger(y2)).toBe(true);
-      for (const [x, y, w, h] of [...l.cells, ...l.texts.map((t) => t.rect)]) {
+      for (const [x, y, w, h] of l.cells) {
         if (x1 === x2) expect(x < x1 && x + w > x1).toBe(false);
         else expect(y < y1 && y + h > y1).toBe(false);
       }
@@ -267,12 +266,12 @@ describe("รูปในกรอบ: เลื่อน/ซูมทีละ�
 });
 
 describe("ข้อความของแบบ = ชิ้นข้อความอิสระ", () => {
-  it("แบบที่มีข้อความ: สร้างเป็นชิ้น text ตรงตำแหน่งเดิม ใต้ชิ้นอื่น และไม่เหลือ texts", () => {
-    const b = createBoard("strips-2x4");
-    expect(b.texts).toEqual([]);
-    const texts = b.items.filter((it) => it.kind === "text");
-    expect(texts.length).toBeGreaterThan(0);
-    for (const t of texts) expect(t).toMatchObject({ outline: false, color: LAYOUT_TEXT_INK, s: 1, rot: 0 });
+  it("ทุกแบบไม่มีข้อความตั้งต้น", () => {
+    for (const l of LAYOUTS.filter((x) => !x.free)) {
+      const b = createBoard(l.id);
+      expect(b.texts).toEqual([]);
+      expect(b.items.filter((it) => it.kind === "text")).toEqual([]);
+    }
   });
 
   it("บอร์ดเก่าที่มี texts แปลงเป็นชิ้นข้อความไว้ใต้สุด", () => {

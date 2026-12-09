@@ -13,7 +13,6 @@ import {
   createScrapbook,
   crossesCut,
   fillFrame,
-  fillPhotos,
   frameCells,
   frameFit,
   hitSlot,
@@ -41,8 +40,8 @@ import { loadBoard, loadDesigns, loadPhotoBlobs, pruneOldSessions, prunePhotos, 
 import { clampCopies, designNumber, designTotals, upsertDesign, type Design } from "./model/designs";
 import { printBill } from "@/features/access/model";
 import { DesignPager } from "./ui/DesignPager";
-import { addLinked, boardPieces, canLink, duplicateLinked, groupOf, hitVisible, linkingOn, pieceAt, piecesOf, removeLinked, reorderLinked, setPieces, syncLinked, transformLinked } from "./model/linked";
-import { PieceMap } from "./ui/PieceMap";
+import { addLinked, boardPieces, canLink, duplicateLinked, fillPhotosLinked, groupOf, hitVisible, linkingOn, mirrorSpots, photosDiffer, pieceAt, piecesOf, relinkFrom, removeLinked, reorderLinked, setPieces, syncLinked, transformLinked } from "./model/linked";
+import { PieceMap, PiecePick } from "./ui/PieceMap";
 import { useAsk } from "@/components/ui/useAsk";
 import { boothAsk } from "./askTheme";
 import { spotAt, spotKey, swapSpots, type Spot } from "./model/photoSpots";
@@ -167,7 +166,9 @@ export default function BoothApp() {
         }
         if (!alive) return;
         setPhotos((m) => new Map([...m, ...bitmaps]));
-        setHist(createHistory(migrateBoard(saved.board)));
+        const restoredBoard = migrateBoard(saved.board);
+        // งานก่อนมีรูปเชื่อม: รูปแต่ละใบไม่เหมือนกัน → เริ่มเป็นแยก จะได้ไม่ถูกเขียนทับ
+        setHist(createHistory(restoredBoard.linkNew === undefined && photosDiffer(restoredBoard) ? { ...restoredBoard, linkNew: false } : restoredBoard));
         setLayoutId(saved.layoutId);
         // ขั้นเลือกรูปเดิม (ยกเลิกแล้ว) → กลับไปเลือกแบบ
         setStep(saved.step === "photos" ? "mode" : (saved.step ?? "edit"));
@@ -251,14 +252,14 @@ export default function BoothApp() {
     const one = !!target && ("slotId" in target || target.cell !== undefined);
     const ids = await pickAndLoad(!one);
     if (!ids.length) return;
-    if (target && "slotId" in target) change((b) => setSlotPhoto(b, target.slotId, ids[0]));
+    if (target && "slotId" in target) change((b) => mirrorSpots(setSlotPhoto(b, target.slotId, ids[0]), [target]));
     else if (target && target.cell !== undefined) {
       const cell = target.cell;
-      change((b) => setFramePhoto(b, target.frameId, cell, ids[0]));
-    } else if (target) change((b) => fillFrame(b, target.frameId, ids));
+      change((b) => mirrorSpots(setFramePhoto(b, target.frameId, cell, ids[0]), [{ frameId: target.frameId, cell }]));
+    } else if (target) change((b) => mirrorSpots(fillFrame(b, target.frameId, ids), [{ frameId: target.frameId, cell: 0 }]));
     else {
-      const placed = fillPhotos(board, ids).placed;
-      change((b) => fillPhotos(b, ids).board);
+      const placed = fillPhotosLinked(board, ids).placed;
+      change((b) => fillPhotosLinked(b, ids).board);
       if (placed < ids.length) flash(`ใส่ได้ ${placed} รูป ช่องเต็มแล้ว (เลือกมา ${ids.length})`);
     }
   };
@@ -267,7 +268,7 @@ export default function BoothApp() {
   const startBoard = (ids: string[], lid = layoutId) => {
     const l = getLayout(lid);
     let b = l.free ? createScrapbook(scrap.orientation, scrap.preset) : createBoard(lid, "cream");
-    if (ids.length) b = fillPhotos(b, ids).board;
+    if (ids.length) b = fillPhotosLinked(b, ids).board;
     setHist(createHistory(b));
     setSelectedId(null);
     setPanel("none");
@@ -292,6 +293,28 @@ export default function BoothApp() {
     board.items.reduce((n, it) => n + (isFrame(it) ? it.photos.filter(Boolean).length : 0), 0);
   const capacity = photoCapacity(board);
 
+  /** สวิตช์เชื่อม/แยก · แยก -> เชื่อม ตอนรูปแต่ละใบไม่เหมือนกัน: ถามใบต้นแบบก่อน */
+  const toggleLink = async () => {
+    if (linkingOn(board)) return change((b) => ({ ...b, linkNew: false }));
+    if (!photosDiffer({ ...board, linkNew: true })) return change((b) => relinkFrom(b, 0));
+    const pieces = boardPieces(board);
+    const sel = selected ? [...piecesOf(board, selected.id)][0] : undefined;
+    let k = Math.min(sel ?? lastPiece, pieces.length - 1);
+    const { w, h } = boardSize(board.orientation);
+    const ok = await ask({
+      title: "ใช้รูปใบไหนเป็นต้นแบบ",
+      body: (
+        <>
+          <p>รูปแต่ละใบตอนนี้ไม่เหมือนกัน ใบอื่นจะเปลี่ยนรูปตามใบที่เลือก</p>
+          <PiecePick pieces={pieces} w={w} h={h} initial={k} onPick={(v) => (k = v)} />
+        </>
+      ),
+      ok: "เชื่อมทุกใบ",
+      cancel: "ยกเลิก",
+    });
+    if (ok) change((b) => relinkFrom(b, k));
+  };
+
   const select = (id: string | null) => {
     if (id && id !== selectedId) haptic("tick");
     setSelectedId(id);
@@ -307,7 +330,7 @@ export default function BoothApp() {
       const to = spotAt(board, p, item);
       setSwapFrom(null);
       if (to && spotKey(to) !== spotKey(swapFrom)) {
-        change((b) => swapSpots(b, swapFrom, to));
+        change((b) => mirrorSpots(swapSpots(b, swapFrom, to), [swapFrom, to]));
         haptic("tick");
         flash("สลับรูปแล้ว");
       } else flash("ยกเลิกการสลับ");
@@ -796,7 +819,7 @@ export default function BoothApp() {
         onClose={wide ? undefined : () => setPanel("none")}
         full={!wide}
         linkAll={canLink(board) ? linkingOn(board) : undefined}
-        onLinkAll={() => change((b) => ({ ...b, linkNew: !linkingOn(b) }))}
+        onLinkAll={() => void toggleLink()}
       />
     );
   } else if (effectivePanel === "bg") {
@@ -831,11 +854,11 @@ export default function BoothApp() {
         slot={selectedSlot}
         name={selectionName}
         photos={photos}
-        onFit={(fit) => live((b) => setSlotFit(b, selectedSlot.id, fit))}
+        onFit={(fit) => live((b) => mirrorSpots(setSlotFit(b, selectedSlot.id, fit), [{ slotId: selectedSlot.id }]))}
         onGestureEnd={settle}
         onPick={() => pickInto({ slotId: selectedSlot.id })}
         onSwap={selectedSlot.photoId && canSwap ? () => startSwap({ slotId: selectedSlot.id }) : undefined}
-        onRemove={() => change((b) => setSlotPhoto(b, selectedSlot.id, null))}
+        onRemove={() => change((b) => mirrorSpots(setSlotPhoto(b, selectedSlot.id, null), [{ slotId: selectedSlot.id }]))}
         onDone={() => select(null)}
       />
     );
@@ -851,10 +874,10 @@ export default function BoothApp() {
         name={` ${cell + 1} ใน${names.get(fid) ?? "กรอบ"}`}
         photos={photos}
         top={frameTabs}
-        onFit={(fit) => live((b) => setFrameFit(b, fid, cell, fit))}
+        onFit={(fit) => live((b) => mirrorSpots(setFrameFit(b, fid, cell, fit), [{ frameId: fid, cell }]))}
         onGestureEnd={settle}
         onPick={() => pickInto({ frameId: fid, cell })}
-        onRemove={() => change((b) => setFramePhoto(b, fid, cell, null))}
+        onRemove={() => change((b) => mirrorSpots(setFramePhoto(b, fid, cell, null), [{ frameId: fid, cell }]))}
         onSwap={cellSlot.photoId && canSwap ? () => startSwap({ frameId: fid, cell }) : undefined}
         onDone={() => setFrameTarget(null)}
       />

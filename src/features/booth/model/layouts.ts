@@ -13,12 +13,6 @@ export type LayoutGroup = "cut" | "single";
 /** [x, y, w, h] หน่วยนิ้ว */
 export type RectIn = [number, number, number, number];
 
-export interface TextIn {
-  rect: RectIn;
-  text: string;
-  /** ขนาดตัวอักษร (นิ้ว) */
-  size: number;
-}
 
 export interface LayoutDef {
   id: string;
@@ -28,7 +22,6 @@ export interface LayoutDef {
   group: LayoutGroup;
   orientation: Orientation;
   cells: RectIn[];
-  texts: TextIn[];
   /** เส้นตัด [x1, y1, x2, y2] หน่วยนิ้ว */
   cuts: [number, number, number, number][];
   /** แบบอิสระ: ไม่มีช่องตายตัว เริ่มจากชิ้นที่ลากได้ */
@@ -59,10 +52,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "cut",
     orientation: "portrait",
     cells: [...column(M, M, 2 - 2 * M, 1.14, 4, G), ...column(2 + M, M, 2 - 2 * M, 1.14, 4, G)],
-    texts: [
-      { rect: [M, 5.12, 2 - 2 * M, 0.6], text: "our day ♡", size: 0.24 },
-      { rect: [2 + M, 5.12, 2 - 2 * M, 0.6], text: "bff forever", size: 0.24 },
-    ],
     cuts: [[2, 0, 2, 6]],
   },
   {
@@ -72,10 +61,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "cut",
     orientation: "portrait",
     cells: [...column(M, M, 2 - 2 * M, 1.48, 3, G), ...column(2 + M, M, 2 - 2 * M, 1.48, 3, G)],
-    texts: [
-      { rect: [M, 4.86, 2 - 2 * M, 0.9], text: "our day ♡", size: 0.26 },
-      { rect: [2 + M, 4.86, 2 - 2 * M, 0.9], text: "bff forever", size: 0.26 },
-    ],
     cuts: [[2, 0, 2, 6]],
   },
   {
@@ -85,7 +70,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "cut",
     orientation: "landscape",
     cells: [0, 2, 4].flatMap((x) => column(x + M, M, 2 - 2 * M, 1.0, 3, G)),
-    texts: [0, 2, 4].map((x, i) => ({ rect: [x + M, 3.4, 2 - 2 * M, 0.48] as RectIn, text: ["มิ้นท์", "แพร", "ฟ้า"][i], size: 0.2 })),
     cuts: [
       [2, 0, 2, 4],
       [4, 0, 4, 4],
@@ -98,7 +82,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "cut",
     orientation: "landscape",
     cells: [...row(0.5, 0.2, 1.6, 1.6, 3, G), ...row(0.5, 2.2, 1.6, 1.6, 3, G)],
-    texts: [],
     cuts: [[0, 2, 6, 2]],
   },
   {
@@ -112,12 +95,6 @@ export const LAYOUTS: LayoutDef[] = [
       [2 + M, M, 2 - 2 * M, 2.25],
       [M, 3 + M, 2 - 2 * M, 2.25],
       [2 + M, 3 + M, 2 - 2 * M, 2.25],
-    ],
-    texts: [
-      { rect: [M, 2.42, 2 - 2 * M, 0.46], text: "♡", size: 0.2 },
-      { rect: [2 + M, 2.42, 2 - 2 * M, 0.46], text: "♡", size: 0.2 },
-      { rect: [M, 5.42, 2 - 2 * M, 0.46], text: "♡", size: 0.2 },
-      { rect: [2 + M, 5.42, 2 - 2 * M, 0.46], text: "♡", size: 0.2 },
     ],
     cuts: [
       [2, 0, 2, 6],
@@ -134,21 +111,16 @@ export const LAYOUTS: LayoutDef[] = [
       [0.2, 0.2, 2.6, 2.7],
       [3.2, 0.2, 2.6, 2.7],
     ],
-    texts: [
-      { rect: [0.2, 3.1, 2.6, 0.7], text: "our day ♡", size: 0.26 },
-      { rect: [3.2, 3.1, 2.6, 0.7], text: "bff ♡", size: 0.26 },
-    ],
     cuts: [[3, 0, 3, 4]],
   },
   // ---------- ใบเดียว แนวตั้ง ----------
   {
     id: "grid-2x2",
     name: "ตาราง 2×2",
-    note: "4 รูป + แถบชื่อ แบบฟิล์มเกาหลี",
+    note: "4 รูป แบบฟิล์มเกาหลี",
     group: "single",
     orientation: "portrait",
     cells: grid(0.15, 0.15, 1.8, 2.35, 2, 2, G),
-    texts: [{ rect: [0.15, 5.1, 3.7, 0.75], text: "our day ♡", size: 0.3 }],
     cuts: [],
   },
   {
@@ -158,7 +130,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "single",
     orientation: "portrait",
     cells: grid(0.15, 0.15, 1.8, 1.6, 2, 3, G),
-    texts: [{ rect: [0.15, 5.25, 3.7, 0.6], text: "our day ♡", size: 0.28 }],
     cuts: [],
   },
   {
@@ -168,20 +139,15 @@ export const LAYOUTS: LayoutDef[] = [
     group: "single",
     orientation: "portrait",
     cells: grid(0.15, 0.15, 1.8, 1.2, 2, 4, G),
-    texts: [{ rect: [0.15, 5.4, 3.7, 0.45], text: "our day ♡", size: 0.24 }],
     cuts: [],
   },
   {
     id: "three-names",
-    name: "3 รูป + ชื่อวันที่",
-    note: "มีพื้นที่ข้อความ",
+    name: "3 รูปเรียงลง",
+    note: "3 รูปกว้าง",
     group: "single",
     orientation: "portrait",
     cells: column(0.15, 0.15, 3.7, 1.42, 3, G),
-    texts: [
-      { rect: [0.15, 4.75, 3.7, 0.6], text: "ชื่อ & ชื่อ", size: 0.32 },
-      { rect: [0.15, 5.35, 3.7, 0.45], text: "30.11.2026", size: 0.2 },
-    ],
     cuts: [],
   },
   {
@@ -191,17 +157,15 @@ export const LAYOUTS: LayoutDef[] = [
     group: "single",
     orientation: "portrait",
     cells: [[0.15, 0.15, 3.7, 3.3], ...row(0.15, 3.55, 1.1667, 1.1667, 3, G)],
-    texts: [{ rect: [0.15, 4.85, 3.7, 0.95], text: "our day ♡", size: 0.3 }],
     cuts: [],
   },
   {
     id: "polaroid-single",
     name: "โพลารอยด์ใบเดียว",
-    note: "1 รูปใหญ่ ขอบล่างเขียนได้",
+    note: "1 รูปใหญ่ ขอบล่างกว้าง",
     group: "single",
     orientation: "portrait",
     cells: [[0.25, 0.25, 3.5, 4.1]],
-    texts: [{ rect: [0.25, 4.6, 3.5, 1.1], text: "our day ♡", size: 0.36 }],
     cuts: [],
   },
   {
@@ -211,7 +175,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "single",
     orientation: "portrait",
     cells: [],
-    texts: [],
     cuts: [],
     free: true,
   },
@@ -219,11 +182,10 @@ export const LAYOUTS: LayoutDef[] = [
   {
     id: "postcard",
     name: "โปสการ์ด",
-    note: "1 รูปใหญ่ + ข้อความ",
+    note: "1 รูปใหญ่",
     group: "single",
     orientation: "landscape",
     cells: [[0.2, 0.2, 5.6, 3.0]],
-    texts: [{ rect: [0.2, 3.3, 5.6, 0.55], text: "our day ♡", size: 0.28 }],
     cuts: [],
   },
   {
@@ -233,7 +195,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "single",
     orientation: "landscape",
     cells: row(0.15, 0.15, 1.8333, 3.2, 3, G),
-    texts: [{ rect: [0.15, 3.42, 5.7, 0.45], text: "our day ♡", size: 0.24 }],
     cuts: [],
   },
   {
@@ -243,7 +204,6 @@ export const LAYOUTS: LayoutDef[] = [
     group: "single",
     orientation: "landscape",
     cells: row(0.15, 0.15, 2.8, 3.2, 2, G),
-    texts: [{ rect: [0.15, 3.42, 5.7, 0.45], text: "our day ♡", size: 0.24 }],
     cuts: [],
   },
 ];

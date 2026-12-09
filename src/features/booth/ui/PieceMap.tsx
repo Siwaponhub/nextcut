@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Piece } from "../model/linked";
 import s from "./panel.module.css";
 
@@ -12,6 +13,30 @@ export function MiniBoard({ pieces, w, h, fill, size = 26 }: { pieces: Piece[]; 
         <rect key={i} x={p.x + 6} y={p.y + 6} width={p.w - 12} height={p.h - 12} rx={14} className={fill(i) ? s.miniOn : s.miniOff} />
       ))}
     </svg>
+  );
+}
+
+/** เลือกใบต้นแบบ (ในกล่องถาม แยก -> เชื่อม) · onPick เรียกทุกครั้งที่แตะ */
+export function PiecePick({ pieces, w, h, initial, onPick }: { pieces: Piece[]; w: number; h: number; initial: number; onPick: (k: number) => void }) {
+  const [cur, setCur] = useState(initial);
+  return (
+    <div className={s.pieceMap} role="group" aria-label="ใบต้นแบบ">
+      {pieces.map((_, k) => (
+        <button
+          key={k}
+          type="button"
+          className={s.pieceBtn}
+          aria-pressed={cur === k}
+          onClick={() => {
+            setCur(k);
+            onPick(k);
+          }}
+        >
+          <MiniBoard pieces={pieces} w={w} h={h} fill={(i) => i === k} />
+          ใบ {k + 1}
+        </button>
+      ))}
+    </div>
   );
 }
 
