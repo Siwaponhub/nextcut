@@ -174,7 +174,7 @@ export function SellTab({ products }: { products: Product[] }) {
 
       {pieces > 0 && <div style={{ height: 96 }} aria-hidden />}
       {pieces > 0 && !paying && (
-        <button type="button" className={m.bar} onClick={() => setPaying(true)}>
+        <button type="button" className={m.cartBar} onClick={() => setPaying(true)}>
           <span className={m.barCount}>🛒 {pieces} ชิ้น</span>
           <b className={m.barTotal}>{baht(total)}</b>
           <span className={m.barGo}>ตะกร้า ›</span>
