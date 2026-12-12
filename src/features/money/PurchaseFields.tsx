@@ -5,12 +5,13 @@ import { baht, cleanNumber, purchaseTotal, unitCostOf } from "./model";
 import m from "./money.module.css";
 import s from "../admin/admin.module.css";
 
-type Mode = "total" | "unit";
+type Mode = "total" | "unit" | "pack";
 const KEY = "nextcut.purchaseMode";
 
 function readMode(): Mode {
   try {
-    return localStorage.getItem(KEY) === "unit" ? "unit" : "total";
+    const v = localStorage.getItem(KEY);
+    return v === "unit" || v === "pack" ? v : "total";
   } catch {
     return "total";
   }
@@ -20,6 +21,7 @@ function readMode(): Mode {
 export function usePurchase() {
   const [qty, setQty] = useState("");
   const [price, setPrice] = useState("");
+  const [packSize, setPackSize] = useState("");
   const [mode, setModeState] = useState<Mode>(readMode);
   const setMode = (v: Mode) => {
     setModeState(v);
@@ -29,35 +31,48 @@ export function usePurchase() {
       /* ไม่เป็นไร ใช้ได้ต่อโดยไม่จำ */
     }
   };
-  const q = cleanNumber(qty);
+  const entered = cleanNumber(qty);
+  const size = cleanNumber(packSize);
   const p = cleanNumber(price);
-  const total = q !== null && p !== null ? purchaseTotal(q, p, mode) : null;
-  return { qty, setQty, price, setPrice, mode, setMode, q, total };
+  // โหมดแพ็ค: qty ที่กรอก = จำนวนแพ็ค → จำนวนชิ้น = แพ็ค × ชิ้นต่อแพ็ค · ราคา = ต่อแพ็ค
+  const q = mode === "pack" ? (entered !== null && size !== null ? entered * size : null) : entered;
+  const total = entered !== null && p !== null ? purchaseTotal(entered, p, mode === "total" ? "total" : "unit") : null;
+  return { qty, setQty, price, setPrice, packSize, setPackSize, mode, setMode, q, total };
 }
 
 export function PurchaseFields({ unit, st, autoFocus }: { unit: string; st: ReturnType<typeof usePurchase>; autoFocus?: boolean }) {
   const u = unit || "หน่วย";
+  const pack = st.mode === "pack";
   return (
     <>
-      <label className={s.field}>
-        จำนวนที่ซื้อ ({u})
-        <input inputMode="decimal" value={st.qty} onChange={(e) => st.setQty(e.target.value)} autoFocus={autoFocus} />
-      </label>
       <div className={m.seg} role="group" aria-label="วิธีกรอกราคา">
         <button type="button" aria-pressed={st.mode === "total"} onClick={() => st.setMode("total")}>
-          กรอกราคารวม
+          ราคารวม
         </button>
         <button type="button" aria-pressed={st.mode === "unit"} onClick={() => st.setMode("unit")}>
-          กรอกราคาต่อ{u}
+          ต่อ{u}
+        </button>
+        <button type="button" aria-pressed={pack} onClick={() => st.setMode("pack")}>
+          เป็นแพ็ค
         </button>
       </div>
+      {pack && (
+        <label className={s.field}>
+          {u}ต่อแพ็ค
+          <input inputMode="decimal" value={st.packSize} onChange={(e) => st.setPackSize(e.target.value)} placeholder="เช่น 5" />
+        </label>
+      )}
       <label className={s.field}>
-        {st.mode === "unit" ? `ราคาต่อ${u} (บาท)` : "ราคาซื้อรวม (บาท)"}
+        {pack ? "ซื้อกี่แพ็ค" : `จำนวนที่ซื้อ (${u})`}
+        <input inputMode="decimal" value={st.qty} onChange={(e) => st.setQty(e.target.value)} autoFocus={autoFocus} />
+      </label>
+      <label className={s.field}>
+        {pack ? "ราคาต่อแพ็ค (บาท)" : st.mode === "unit" ? `ราคาต่อ${u} (บาท)` : "ราคาซื้อรวม (บาท)"}
         <input inputMode="decimal" value={st.price} onChange={(e) => st.setPrice(e.target.value)} />
       </label>
       {st.q !== null && st.q > 0 && st.total !== null && (
         <p className={m.hint}>
-          ราคาซื้อรวม {baht(st.total)} · {baht(unitCostOf(st.total, st.q))} ต่อ{u}
+          ราคาซื้อรวม {baht(st.total)} · {st.q} {u} · {baht(unitCostOf(st.total, st.q))} ต่อ{u}
         </p>
       )}
     </>
