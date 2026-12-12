@@ -93,7 +93,7 @@ export function StockTab({ products, owner, costs, onChanged }: { products: Prod
           ))}
         </div>
       )}
-      {edit && <ProductDialog product={edit === "new" ? null : edit} products={products} cost={edit === "new" ? 0 : unitCost(edit)} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged(); }} />}
+      {edit && <ProductDialog product={edit === "new" ? null : edit} products={products} cost={edit === "new" ? 0 : unitCost(edit)} partCosts={Object.fromEntries(products.map((p) => [p.id, unitCost(p)]))} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged(); }} />}
       {buy && <RestockDialog product={buy} onClose={() => setBuy(null)} onSaved={() => { setBuy(null); onChanged(); }} />}
       {adj && <AdjustDialog product={adj} onClose={() => setAdj(null)} />}
       {askDialog}
@@ -226,7 +226,7 @@ function RestockDialog({ product, onClose, onSaved }: { product: Product; onClos
 }
 
 /** เพิ่ม/แก้สินค้า (เจ้าของ) */
-function ProductDialog({ product, products, cost, onClose, onSaved }: { product: Product | null; products: Product[]; cost: number; onClose: () => void; onSaved: () => void }) {
+function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }: { product: Product | null; products: Product[]; cost: number; partCosts: Record<string, number>; onClose: () => void; onSaved: () => void }) {
   const isNew = product === null;
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "ชิ้น");
@@ -251,6 +251,11 @@ function ProductDialog({ product, products, cost, onClose, onSaved }: { product:
   const priceOk = price.trim() === "" || priceN !== null;
   const lowOk = lowAt.trim() === "" || lowN !== null;
   const stockOk = !isNew || (tracked ? q !== null && t !== null : costIn.trim() === "" || cleanNumber(costIn) !== null);
+  // ต้นทุนต่อหน่วยที่ใช้โชว์กำไร: นับสต็อก = ราคารวม ÷ จำนวน (สินค้าที่มีอยู่ใช้ทุนปัจจุบัน) · บริการ = ที่กรอก · บวกส่วนประกอบ
+  const ownCost = tracked ? (isNew ? (q !== null && t !== null && q > 0 ? unitCostOf(t, q) : null) : cost) : (cleanNumber(costIn) ?? 0);
+  const partsCost = cleanParts.reduce((a, p) => a + p.per * (partCosts[p.id] ?? 0), 0);
+  const unitCost = ownCost === null ? null : ownCost + partsCost;
+  const profit = priceN !== null && unitCost !== null ? priceN - unitCost : null;
   const ok = nameOk && priceOk && lowOk && stockOk && cleanText(unit, 12).length > 0;
 
   const go = async () => {
@@ -318,6 +323,13 @@ function ProductDialog({ product, products, cost, onClose, onSaved }: { product:
         ราคาขายต่อหน่วย (บาท · ว่าง = ไม่ได้ขาย เป็นวัตถุดิบ)
         <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
       </label>
+      {priceN !== null && (
+        <p className={profit !== null && profit < 0 ? s.error : m.hint}>
+          {profit === null
+            ? "ใส่ต้นทุนเพื่อดูกำไร"
+            : `ต้นทุน ${baht(unitCost ?? 0)} → กำไร ${baht(profit)} ต่อ${unit || "หน่วย"} (${priceN > 0 ? Math.round((profit / priceN) * 100) : 0}%)${profit < 0 ? " · ขายต่ำกว่าทุน!" : ""}`}
+        </p>
+      )}
       {tracked && (
         <label className={s.field}>
           เตือน &quot;ใกล้หมด&quot; เมื่อเหลือ (ว่าง = ไม่เตือน)

@@ -253,3 +253,13 @@ export function baht(n: number): string {
   const s = Number.isInteger(v) ? Math.abs(v).toLocaleString("en-US") : Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${v < 0 ? "−" : ""}฿${s}`;
 }
+
+/**
+ * ของใช้ได้นาน (กรรไกร ที่หนีบ): ราคา ÷ อายุใช้งาน (เดือน) เป็นค่าใช้จ่ายรายเดือน
+ * เริ่มวันที่ 1 ของเดือนที่ซื้อ ถึงวันสุดท้ายของเดือนที่ครบอายุ → รวมทุกวันได้เท่าราคาซื้อพอดี
+ */
+export function spreadOverMonths(price: number, months: number, buyDay: string): { amount: number; day: string; until: string } {
+  const ym = buyDay.slice(0, 7);
+  const lastYm = shiftMonth(ym, months - 1);
+  return { amount: round2(price / months), day: `${ym}-01`, until: `${lastYm}-${String(daysInMonth(lastYm)).padStart(2, "0")}` };
+}

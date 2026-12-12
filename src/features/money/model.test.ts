@@ -11,6 +11,7 @@ import {
   expenseOnDay,
   isLow,
   shiftMonth,
+  spreadOverMonths,
   stockDeltas,
   summarizeDays,
   totalOf,
@@ -139,5 +140,12 @@ describe("กรอกข้อมูล / แสดงเงิน", () => {
     expect(baht(1234)).toBe("฿1,234");
     expect(baht(1234.5)).toBe("฿1,234.50");
     expect(baht(-20)).toBe("−฿20");
+  });
+});
+
+describe("spreadOverMonths", () => {
+  it("spreads a durable purchase over its lifetime", () => {
+    expect(spreadOverMonths(1200, 12, "2026-12-12")).toEqual({ amount: 100, day: "2026-12-01", until: "2027-11-30" });
+    expect(spreadOverMonths(300, 1, "2026-02-10")).toEqual({ amount: 300, day: "2026-02-01", until: "2026-02-28" });
   });
 });
