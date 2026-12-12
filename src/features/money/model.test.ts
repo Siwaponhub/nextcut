@@ -11,6 +11,7 @@ import {
   expenseOnDay,
   isLow,
   shiftMonth,
+  purchaseTotal,
   spreadOverMonths,
   stockDeltas,
   summarizeDays,
@@ -147,5 +148,13 @@ describe("spreadOverMonths", () => {
   it("spreads a durable purchase over its lifetime", () => {
     expect(spreadOverMonths(1200, 12, "2026-12-12")).toEqual({ amount: 100, day: "2026-12-01", until: "2027-11-30" });
     expect(spreadOverMonths(300, 1, "2026-02-10")).toEqual({ amount: 300, day: "2026-02-01", until: "2026-02-28" });
+  });
+});
+
+describe("purchaseTotal", () => {
+  it("converts per-unit price to total", () => {
+    expect(purchaseTotal(50, 0.5, "unit")).toBe(25);
+    expect(purchaseTotal(3, 0.1, "unit")).toBe(0.3);
+    expect(purchaseTotal(50, 25, "total")).toBe(25);
   });
 });

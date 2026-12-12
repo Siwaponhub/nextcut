@@ -5,6 +5,7 @@ import { useAsk } from "@/components/ui/useAsk";
 import { adminAsk } from "../admin/askTheme";
 import { baht, cleanNumber, cleanText, costAt, isLow, unitCostOf, type CostMap, type Part, type Product } from "./model";
 import { adjustStock, createProduct, deleteProduct, describeError, restock, setUnitCost, updateProduct } from "./repo";
+import { PurchaseFields, usePurchase } from "./PurchaseFields";
 import m from "./money.module.css";
 import s from "../admin/admin.module.css";
 
@@ -173,12 +174,10 @@ function AdjustDialog({ product, onClose }: { product: Product; onClose: () => v
 
 /** ซื้อเพิ่ม: ทุนต่อหน่วยถัวเฉลี่ยกับของที่เหลือ */
 function RestockDialog({ product, onClose, onSaved }: { product: Product; onClose: () => void; onSaved: () => void }) {
-  const [qty, setQty] = useState("");
-  const [total, setTotal] = useState("");
+  const pu = usePurchase();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const q = cleanNumber(qty);
-  const t = cleanNumber(total);
+  const { q, total: t } = pu;
   const ok = q !== null && q > 0 && t !== null;
 
   const go = async () => {
@@ -195,19 +194,8 @@ function RestockDialog({ product, onClose, onSaved }: { product: Product; onClos
 
   return (
     <Shell title={`ซื้อเพิ่ม ${product.name}`} onClose={onClose}>
-      <label className={s.field}>
-        จำนวนที่ซื้อ ({product.unit})
-        <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus />
-      </label>
-      <label className={s.field}>
-        ราคาซื้อรวม (บาท)
-        <input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
-      </label>
-      {ok && q !== null && t !== null && (
-        <p className={m.hint}>
-          = {baht(unitCostOf(t, q))} ต่อ{product.unit} · ทุนเฉลี่ยของทั้งหมดจะถัวกับของที่เหลืออยู่ {product.qty ?? 0} {product.unit}
-        </p>
-      )}
+      <PurchaseFields unit={product.unit} st={pu} autoFocus />
+      <p className={m.hint}>ทุนเฉลี่ยของทั้งหมดจะถัวกับของที่เหลืออยู่ {product.qty ?? 0} {product.unit}</p>
       {error && (
         <p className={s.error} role="alert">
           {error}
@@ -231,8 +219,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "ชิ้น");
   const [tracked, setTracked] = useState(product ? product.qty !== null : true);
-  const [qty, setQty] = useState("");
-  const [total, setTotal] = useState("");
+  const pu = usePurchase();
   const [costIn, setCostIn] = useState(isNew ? "" : String(cost));
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "");
   const [lowAt, setLowAt] = useState(product?.lowAt != null ? String(product.lowAt) : "");
@@ -242,8 +229,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const [error, setError] = useState<string | null>(null);
 
   const others = products.filter((p) => p.id !== product?.id && p.qty !== null);
-  const q = cleanNumber(qty);
-  const t = cleanNumber(total);
+  const { q, total: t } = pu;
   const priceN = price.trim() === "" ? null : cleanNumber(price);
   const lowN = lowAt.trim() === "" ? null : cleanNumber(lowAt);
   const cleanParts: Part[] = parts.filter((p) => p.id && cleanNumber(p.per) && Number(p.per) > 0).map((p) => ({ id: p.id, per: Number(p.per) }));
@@ -302,15 +288,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
       )}
       {isNew && tracked && (
         <>
-          <label className={s.field}>
-            ซื้อมาจำนวน ({unit || "หน่วย"})
-            <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
-          </label>
-          <label className={s.field}>
-            ราคาซื้อรวม (บาท)
-            <input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
-          </label>
-          {q !== null && t !== null && q > 0 && <p className={m.hint}>= {baht(unitCostOf(t, q))} ต่อ{unit || "หน่วย"} (ระบบคิดให้)</p>}
+          <PurchaseFields unit={unit} st={pu} />
         </>
       )}
       {!tracked && (

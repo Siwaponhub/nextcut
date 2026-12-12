@@ -263,3 +263,8 @@ export function spreadOverMonths(price: number, months: number, buyDay: string):
   const lastYm = shiftMonth(ym, months - 1);
   return { amount: round2(price / months), day: `${ym}-01`, until: `${lastYm}-${String(daysInMonth(lastYm)).padStart(2, "0")}` };
 }
+
+/** ราคาซื้อรวมจากที่กรอก: โหมด "total" = ค่าที่กรอกคือราคารวม · "unit" = ค่าที่กรอกคือราคาต่อชิ้น × จำนวน */
+export function purchaseTotal(qty: number, price: number, mode: "total" | "unit"): number {
+  return mode === "unit" ? Math.round(qty * price * 1e4) / 1e4 : price;
+}
