@@ -153,7 +153,7 @@ export interface ProductInput {
  */
 export async function createProduct(
   input: ProductInput,
-  stock: { kind: "tracked"; qty: number; total: number } | { kind: "untracked"; cost: number },
+  stock: { kind: "tracked"; qty: number; total: number; remaining?: number } | { kind: "untracked"; cost: number },
 ): Promise<string> {
   const db = firestore();
   const ref = doc(col("shopProducts"));
@@ -161,7 +161,7 @@ export async function createProduct(
   const tracked = stock.kind === "tracked";
   const unitCost = stock.kind === "tracked" ? unitCostOf(stock.total, stock.qty) : stock.cost;
   const b = writeBatch(db);
-  b.set(ref, { ...input, qty: tracked ? stock.qty : null, createdAt: now });
+  b.set(ref, { ...input, qty: tracked ? (stock.remaining ?? stock.qty) : null, createdAt: now });
   b.set(doc(db, "shopCosts", ref.id), { history: [{ at: now, unitCost }] });
   if (tracked && stock.qty > 0) {
     b.set(doc(col("shopPurchases")), { productId: ref.id, name: input.name, qty: stock.qty, total: stock.total, day: bangkokDay(now), at: now });

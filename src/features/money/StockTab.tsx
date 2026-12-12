@@ -222,6 +222,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const [tracked, setTracked] = useState(product ? product.qty !== null : true);
   const pu = usePurchase(product?.packSize);
   const [costIn, setCostIn] = useState(isNew ? "" : String(cost4));
+  const [remainIn, setRemainIn] = useState("");
   const [qtyEdit, setQtyEdit] = useState(product?.qty != null ? String(product.qty) : "");
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "");
   const [group, setGroup] = useState(product?.group ?? "");
@@ -249,7 +250,8 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const priceOk = gname ? tierSet !== null : price.trim() === "" || priceN !== null;
   const lowOk = lowAt.trim() === "" || lowN !== null;
   const qtyEditN = cleanNumber(qtyEdit, 100_000_000);
-  const stockOk = isNew ? (tracked ? q !== null && t !== null : costIn.trim() === "" || cleanNumber(costIn) !== null) : (!tracked || qtyEditN !== null) && (costIn.trim() === "" || cleanNumber(costIn) !== null);
+  const remainN = remainIn.trim() === "" ? null : cleanNumber(remainIn, 100_000_000);
+  const stockOk = isNew ? (tracked ? q !== null && t !== null && (remainIn.trim() === "" || remainN !== null) : costIn.trim() === "" || cleanNumber(costIn) !== null) : (!tracked || qtyEditN !== null) && (costIn.trim() === "" || cleanNumber(costIn) !== null);
   // ต้นทุนต่อหน่วยที่ใช้โชว์กำไร: นับสต็อก = ราคารวม ÷ จำนวน (สินค้าที่มีอยู่ใช้ทุนปัจจุบัน) · บริการ = ที่กรอก · บวกส่วนประกอบ
   const ownCost = tracked ? (isNew ? (q !== null && t !== null && q > 0 ? unitCostOf(t, q) : null) : (cleanNumber(costIn) ?? cost)) : (cleanNumber(costIn) ?? 0);
   const partsCost = cleanParts.reduce((a, p) => a + p.per * (partCosts[p.id] ?? 0), 0);
@@ -264,7 +266,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
     try {
       const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null, packSize: tracked ? (isNew && pu.mode !== "pack" ? null : pu.size) : null };
       if (isNew) {
-        await createProduct(base, tracked ? { kind: "tracked", qty: q ?? 0, total: t ?? 0 } : { kind: "untracked", cost: cleanNumber(costIn) ?? 0 });
+        await createProduct(base, tracked ? { kind: "tracked", qty: q ?? 0, total: t ?? 0, remaining: remainN ?? undefined } : { kind: "untracked", cost: cleanNumber(costIn) ?? 0 });
       } else {
         await updateProduct(product.id, tracked && qtyEditN !== null && qtyEditN !== product.qty ? { ...base, qty: qtyEditN } : base);
         const c = cleanNumber(costIn);
@@ -301,6 +303,10 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
       {isNew && tracked && (
         <>
           <PurchaseFields unit={unit} st={pu} />
+          <label className={s.field}>
+            จำนวนคงเหลือตอนนี้ ({unit || "หน่วย"}) · ว่าง = เท่าที่ซื้อ (กรอกถ้าใช้ไปแล้วบางส่วน)
+            <input inputMode="decimal" value={remainIn} placeholder={q !== null ? String(q) : ""} onChange={(e) => setRemainIn(e.target.value)} />
+          </label>
         </>
       )}
       {!tracked && (
