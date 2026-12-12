@@ -193,7 +193,7 @@ export function summarizeDays(days: string[], l: Ledger): DayRow[] {
   for (const s of l.sales) {
     const r = rows.get(s.day);
     if (!r) continue;
-    r.sold += s.qty;
+    if (s.price > 0) r.sold += s.qty;
     r.revenue += s.qty * s.price;
     r.cost += s.qty * unitCostWithParts(s.productId, s.parts, l.costs, s.at);
   }
@@ -385,4 +385,50 @@ export function quickCash(total: number): number[] {
     if (v > total && !out.includes(v)) out.push(v);
   }
   return out.slice(0, 4);
+}
+
+// ---------------- รายงานช่วงวัน (PDF) ----------------
+
+const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+/** "2026-12-01" → "1 ธ.ค. 2569" */
+export function thaiDay(day: string): string {
+  return `${Number(day.slice(8, 10))} ${TH_MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(0, 4)) + 543}`;
+}
+
+const dayMs = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+const msDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/** ทุกวันตั้งแต่ from ถึง to (รวมสองฝั่ง) · ผิดลำดับ = ว่าง */
+export function daysBetween(from: string, to: string): string[] {
+  if (!isDay(from) || !isDay(to) || from > to) return [];
+  const out: string[] = [];
+  for (let t = dayMs(from); t <= dayMs(to); t += 86_400_000) out.push(msDay(t));
+  return out;
+}
+
+export function addDays(day: string, n: number): string {
+  return msDay(dayMs(day) + n * 86_400_000);
+}
+
+/** ปุ่มลัดช่วงวัน */
+export function rangePresets(today: string): { label: string; from: string; to: string }[] {
+  const ym = today.slice(0, 7);
+  const prev = shiftMonth(ym, -1);
+  const prevDays = daysOfMonth(prev);
+  return [
+    { label: "วันนี้", from: today, to: today },
+    { label: "เมื่อวาน", from: addDays(today, -1), to: addDays(today, -1) },
+    { label: "7 วันล่าสุด", from: addDays(today, -6), to: today },
+    { label: "เดือนนี้", from: `${ym}-01`, to: today },
+    { label: "เดือนที่แล้ว", from: prevDays[0], to: prevDays[prevDays.length - 1] },
+  ];
+}
+
+/** ค่าใช้จ่ายแต่ละรายการที่ตกในช่วงวัน (รายการประจำเดือนคิดตามวันจริง) · เฉพาะที่มียอด เรียงมากไปน้อย */
+export function expensesInRange(expenses: Expense[], days: string[]): { name: string; monthly: boolean; amount: number }[] {
+  return expenses
+    .map((e) => ({ name: e.name, monthly: e.monthly, amount: round2(days.reduce((a, d) => a + expenseOnDay(e, d), 0)) }))
+    .filter((e) => e.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
 }

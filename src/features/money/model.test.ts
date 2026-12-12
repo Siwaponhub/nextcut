@@ -14,6 +14,10 @@ import {
   changeDue,
   groupTier,
   linesTotal,
+  daysBetween,
+  expensesInRange,
+  rangePresets,
+  thaiDay,
   cartPriced,
   isMaterial,
   groupOrders,
@@ -249,5 +253,30 @@ describe("ตะกร้าแบบจิ้มเข้า", () => {
     expect(isMaterial({ ...base, material: false })).toBe(false);
     expect(isMaterial({ ...base, qty: null })).toBe(false);
     expect(isMaterial(heart)).toBe(false);
+  });
+});
+
+describe("รายงานช่วงวัน", () => {
+  it("วันไทย / ช่วงวัน", () => {
+    expect(thaiDay("2026-12-01")).toBe("1 ธ.ค. 2569");
+    expect(daysBetween("2026-12-30", "2027-01-02")).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect(daysBetween("2026-12-02", "2026-12-01")).toEqual([]);
+  });
+  it("ปุ่มลัด", () => {
+    const p = Object.fromEntries(rangePresets("2026-03-01").map((x) => [x.label, [x.from, x.to]]));
+    expect(p["เมื่อวาน"]).toEqual(["2026-02-28", "2026-02-28"]);
+    expect(p["7 วันล่าสุด"]).toEqual(["2026-02-23", "2026-03-01"]);
+    expect(p["เดือนที่แล้ว"]).toEqual(["2026-02-01", "2026-02-28"]);
+  });
+  it("ค่าใช้จ่ายในช่วง: ค่าเช่าคิดตามวัน", () => {
+    const ex: Expense[] = [
+      { id: "r", name: "ค่าเช่า", amount: 3100, day: "2026-12-01", monthly: true },
+      { id: "x", name: "ค่าน้ำ", amount: 50, day: "2026-11-01", monthly: false },
+    ];
+    expect(expensesInRange(ex, daysBetween("2026-12-01", "2026-12-07"))).toEqual([{ name: "ค่าเช่า", monthly: true, amount: 700 }]);
+  });
+  it("ขาย(ชิ้น) ไม่นับวัสดุราคา 0", () => {
+    const [r] = summarizeDays(["2026-12-01"], { sales: [sale({ qty: 2 }), sale({ id: "m", qty: 3, price: 0 })], expenses: [], adjustments: [], costs });
+    expect(r.sold).toBe(2);
   });
 });

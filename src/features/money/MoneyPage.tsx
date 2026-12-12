@@ -13,6 +13,9 @@ import { SummaryTab } from "./SummaryTab";
 import m from "./money.module.css";
 import s from "../admin/admin.module.css";
 
+/** ระบบ PIN เจ้าของ: ปิดไว้ตอนเจ้าของใช้คนเดียว (ต้องเปิด isOwnerPin ใน firestore.rules คู่กัน) */
+const OWNER_PIN = false;
+
 type Tab = "sell" | "stock" | "expenses" | "summary";
 
 /**
@@ -33,6 +36,7 @@ export function MoneyPage() {
   }, []);
 
   useEffect(() => {
+    if (!OWNER_PIN) return;
     let alive = true;
     ownerStatus().then(
       (st) => alive && setOwner(st),
@@ -43,7 +47,7 @@ export function MoneyPage() {
     };
   }, [ownerRev]);
 
-  const isOwner = owner === "ready";
+  const isOwner = !OWNER_PIN || owner === "ready";
   const costKey = costRev;
   useEffect(() => {
     if (!isOwner) return;
@@ -76,7 +80,7 @@ export function MoneyPage() {
     <main className={s.page}>
       <div className={s.rowBetween}>
         <h1 className={s.h1}>การเงินร้าน</h1>
-        {isOwner ? (
+        {!OWNER_PIN ? null : isOwner ? (
           <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => void lock()}>
             🔓 ล็อก
           </button>

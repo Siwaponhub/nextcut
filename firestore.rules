@@ -215,6 +215,8 @@ service cloud.firestore {
     }
 
     // ---------- สต็อก ยอดขาย ต้นทุน กำไร (ข้อ 38) ----------
+    // ตอนนี้ปิดระบบ PIN เจ้าของไว้ (เจ้าของใช้คนเดียว): เจ้าของ = เครื่องที่ใส่รหัสร้านแล้ว
+    // มีพนักงานเมื่อไหร่: เปลี่ยน isOwner() กลับไปเรียก isOwnerPin() และเปิด OWNER_PIN ใน MoneyPage.tsx
     // PIN เจ้าของ: ชั้นที่สองต่อจากรหัสร้าน (เครื่องต้องเป็นเครื่องของร้านก่อน) · เปลี่ยน PIN = ทุกเครื่องต้องกรอกใหม่
     // พนักงาน (รหัสร้าน): ดูสินค้า/ของเหลือ บันทึกขาย ปรับยอดสต็อก · เจ้าของ (PIN): เพิ่ม/แก้สินค้า ต้นทุน ค่าใช้จ่าย
     function ownerConfig() {
@@ -222,6 +224,10 @@ service cloud.firestore {
     }
 
     function isOwner() {
+      return isStaff();
+    }
+
+    function isOwnerPin() {
       return isStaff()
         && exists(/databases/$(database)/documents/ownerDevices/$(request.auth.uid))
         && get(/databases/$(database)/documents/ownerDevices/$(request.auth.uid)).data.passcode == get(ownerConfig()).data.passcode;
@@ -236,7 +242,7 @@ service cloud.firestore {
     match /config/owner {
       allow read: if false;
       allow create: if isStaff() && !exists(ownerConfig()) && validPin(request.resource.data);
-      allow update: if isOwner() && validPin(request.resource.data);
+      allow update: if isOwnerPin() && validPin(request.resource.data);
       allow delete: if false;
     }
 

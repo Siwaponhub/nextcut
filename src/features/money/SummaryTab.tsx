@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { baht, bangkokDay, byProduct, daysOfMonth, shiftMonth, summarizeDays, totalOf, type Adjustment, type CostMap, type Expense, type Sale } from "./model";
+import { baht, bangkokDay, byProduct, daysBetween, daysOfMonth, isDay, rangePresets, shiftMonth, summarizeDays, totalOf, type Adjustment, type CostMap, type Expense, type Sale } from "./model";
 import { describeError, loadAdjustments, loadCosts, loadExpenses, loadSales } from "./repo";
+import { shareOrDownload } from "@/lib/export";
+import { buildReportPdf } from "./reportPdf";
 import m from "./money.module.css";
 import s from "../admin/admin.module.css";
 
@@ -24,6 +26,7 @@ export function SummaryTab() {
   const [month, setMonth] = useState(thisMonth);
   const [data, setData] = useState<MonthData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pdf, setPdf] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -75,10 +78,14 @@ export function SummaryTab() {
           ‹
         </button>
         <span>{monthLabel(month)}</span>
+        <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setPdf(true)}>
+          📄 PDF
+        </button>
         <button type="button" className={`${s.btn} ${s.sm}`} onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= thisMonth} aria-label="เดือนถัดไป">
           ›
         </button>
       </div>
+      {pdf && <PdfDialog today={today} month={month} onClose={() => setPdf(false)} />}
       {!d || !total ? (
         <p className={s.muted}>กำลังคำนวณ…</p>
       ) : (
@@ -159,6 +166,79 @@ function Cards({ row }: { row: { revenue: number; cost: number; expense: number;
       <div className={`${s.stat} ${row.profit < 0 ? m.loss : m.profit}`}>
         กำไร
         <b>{baht(row.profit)}</b>
+      </div>
+    </div>
+  );
+}
+
+/** PDF สรุปกำไรช่วงวัน: ปุ่มลัด / ตั้งแต่–ถึง (ไม่เกิน 366 วัน) → สร้างไฟล์ → กดแชร์/บันทึก (แยกปุ่มเพราะ iPhone ต้องแชร์จากการกดโดยตรง) */
+function PdfDialog({ today, month, onClose }: { today: string; month: string; onClose: () => void }) {
+  const monthDays = daysOfMonth(month);
+  const [from, setFrom] = useState(monthDays[0]);
+  const [to, setTo] = useState(month === today.slice(0, 7) ? today : monthDays[monthDays.length - 1]);
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const span = daysBetween(from, to).length;
+  const problem = !isDay(from) || !isDay(to) ? "เลือกวันที่ให้ครบ" : from > to ? "วันเริ่มต้องไม่เกินวันสุดท้าย" : to > today ? "เลือกวันในอนาคตไม่ได้" : span > 366 ? "ช่วงยาวสุด 366 วัน" : null;
+
+  const pick = (f: string, t: string) => {
+    setFrom(f);
+    setTo(t);
+    setFile(null);
+  };
+
+  const build = async () => {
+    if (problem) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const [sales, adjustments, expenses, costs] = await Promise.all([loadSales(from, to), loadAdjustments(from, to), loadExpenses(), loadCosts()]);
+      setFile(await buildReportPdf({ from, to, sales, adjustments, expenses, costs, now: Date.now() }));
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={s.scrim} role="dialog" aria-modal="true" aria-label="PDF สรุปกำไร" onClick={onClose}>
+      <div className={s.dialog} onClick={(e) => e.stopPropagation()}>
+        <h2 className={s.h2}>PDF สรุปกำไร</h2>
+        <div className={m.cashRow} role="group" aria-label="ช่วงวันลัด">
+          {rangePresets(today).map((p) => (
+            <button key={p.label} type="button" aria-pressed={from === p.from && to === p.to} onClick={() => pick(p.from, p.to)}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <label className={s.field}>
+          ตั้งแต่วันที่
+          <input type="date" value={from} max={today} onChange={(e) => pick(e.target.value, to)} />
+        </label>
+        <label className={s.field}>
+          ถึงวันที่
+          <input type="date" value={to} max={today} onChange={(e) => pick(from, e.target.value)} />
+        </label>
+        <p className={problem ? s.error : m.hint}>{problem ?? `${span} วัน`}</p>
+        {error && (
+          <p className={s.error} role="alert">
+            {error}
+          </p>
+        )}
+        {file ? (
+          <button type="button" className={`${s.btn} ${s.primary} ${m.saveBtn}`} onClick={() => void shareOrDownload([file])}>
+            📤 แชร์ / บันทึก PDF
+          </button>
+        ) : (
+          <button type="button" className={`${s.btn} ${s.primary} ${m.saveBtn}`} disabled={busy || !!problem} onClick={() => void build()}>
+            {busy ? "กำลังสร้าง…" : "สร้าง PDF"}
+          </button>
+        )}
+        <button type="button" className={s.btn} onClick={onClose}>
+          ปิด
+        </button>
       </div>
     </div>
   );
