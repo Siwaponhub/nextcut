@@ -211,7 +211,7 @@ export function SellTab({ products }: { products: Product[] }) {
           group={groupData.group}
           tier={groupData.tier}
           members={groupData.members}
-          materials={products.filter((p) => p.active && p.qty !== null && p.price === null && !p.group)}
+          materials={products.filter((p) => p.active && p.qty !== null && !p.group).sort((a, b) => Number(b.price === null) - Number(a.price === null))}
           onClose={() => setPickedGroup(null)}
           onAdd={(units, materials) => {
             add({ kind: "set", group: groupData.group, tier: groupData.tier, units, materials });
@@ -357,7 +357,7 @@ function SetDialog({
               + วัสดุ
             </button>
           )}
-          {materials.length === 0 && <span className={m.hint}>ยังไม่มีวัตถุดิบที่นับสต็อก (เพิ่มในแท็บสต็อกโดยไม่ใส่ราคาขาย)</span>}
+          {materials.length === 0 && <span className={m.hint}>ยังไม่มีกระดาษ/วัสดุในสต็อก ไปแท็บสต็อก → เพิ่มสินค้า (เช่น กระดาษ 4×6) แล้วจะเลือกที่นี่ได้ ตัดสต็อกและคิดต้นทุนจริง</span>}
         </fieldset>
         <p className={m.total}>{units.length > 0 ? baht(total) : "—"}</p>
         <div className={s.btnRow}>
