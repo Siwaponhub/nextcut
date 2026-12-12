@@ -55,6 +55,8 @@ export interface Sale {
   at: number;
   /** ส่วนประกอบ ณ ตอนขาย (ใช้คืนสต็อกตอนลบรายการ และคิดต้นทุน) */
   parts: Part[];
+  /** ออเดอร์เดียวกัน (บันทึกจากตะกร้าครั้งเดียว) · รายการเก่าไม่มี */
+  orderId?: string;
 }
 
 export interface Expense {
@@ -324,4 +326,39 @@ export function linesTotal(lines: PricedLine[]): number {
 /** เงินทอน (ว่าง/ไม่พอ = null) */
 export function changeDue(total: number, given: number | null): number | null {
   return given !== null && given >= total ? round2(given - total) : null;
+}
+
+/** ออเดอร์ = รายการขายที่บันทึกจากตะกร้าครั้งเดียว (รายการเก่าที่ไม่มี orderId = ออเดอร์ละบรรทัด) · ใหม่สุดก่อน */
+export interface Order {
+  key: string;
+  at: number;
+  lines: Sale[];
+  total: number;
+  /** จำนวนชิ้นที่ขาย (ไม่นับวัสดุราคา 0) */
+  count: number;
+}
+
+export function groupOrders(list: Sale[]): Order[] {
+  const map = new Map<string, Order>();
+  for (const x of list) {
+    const key = x.orderId ? "o:" + x.orderId : "s:" + x.id;
+    const o = map.get(key) ?? { key, at: x.at, lines: [], total: 0, count: 0 };
+    o.lines.push(x);
+    o.at = Math.max(o.at, x.at);
+    o.total += x.qty * x.price;
+    if (x.price > 0) o.count += x.qty;
+    map.set(key, o);
+  }
+  return [...map.values()].sort((a, b) => b.at - a.at);
+}
+
+/** ปุ่มลัดเงินที่ลูกค้าให้: พอดี แล้วปัดขึ้นเป็นแบงก์ 100 / 500 / 1000 */
+export function quickCash(total: number): number[] {
+  if (!(total > 0)) return [];
+  const out = [total];
+  for (const step of [20, 50, 100, 500, 1000]) {
+    const v = Math.ceil(total / step) * step;
+    if (v > total && !out.includes(v)) out.push(v);
+  }
+  return out.slice(0, 4);
 }

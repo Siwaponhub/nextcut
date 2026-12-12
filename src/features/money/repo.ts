@@ -63,7 +63,7 @@ function toProduct(d: QueryDocumentSnapshot<DocumentData>): Product {
 
 function toSale(d: QueryDocumentSnapshot<DocumentData>): Sale {
   const x = d.data();
-  return { id: d.id, productId: String(x.productId ?? ""), name: String(x.name ?? ""), qty: num(x.qty), price: num(x.price), day: String(x.day ?? ""), at: num(x.at), parts: parts(x.parts) };
+  return { id: d.id, productId: String(x.productId ?? ""), name: String(x.name ?? ""), qty: num(x.qty), price: num(x.price), day: String(x.day ?? ""), at: num(x.at), parts: parts(x.parts), ...(typeof x.orderId === "string" ? { orderId: x.orderId } : {}) };
 }
 
 function toExpense(d: QueryDocumentSnapshot<DocumentData>): Expense {
@@ -255,9 +255,10 @@ export async function recordOrder(lines: { product: Product; qty: number; price:
   const db = firestore();
   const now = Date.now();
   const b = writeBatch(db);
+  const orderId = doc(col("shopSales")).id;
   const deltas: { id: string; delta: number }[] = [];
   for (const l of lines) {
-    b.set(doc(col("shopSales")), { productId: l.product.id, name: l.product.name, qty: l.qty, price: l.price, day, at: now, parts: l.product.parts });
+    b.set(doc(col("shopSales")), { productId: l.product.id, name: l.product.name, qty: l.qty, price: l.price, day, at: now, parts: l.product.parts, orderId });
     deltas.push(...stockDeltas(l.product, l.product.parts, l.qty));
   }
   applyDeltas(b, deltas, all);
@@ -278,6 +279,20 @@ export async function deleteSale(s: Sale, all: Product[]): Promise<void> {
   b.delete(doc(db, "shopSales", s.id));
   const own = all.find((x) => x.id === s.productId);
   const deltas = stockDeltas({ id: s.productId, qty: own ? own.qty : null }, s.parts, s.qty).map((d) => ({ ...d, delta: -d.delta }));
+  applyDeltas(b, deltas, all);
+  await b.commit();
+}
+
+/** ลบทั้งออเดอร์ (ทุกบรรทัด) · สต็อกคืนให้ */
+export async function deleteOrder(lines: Sale[], all: Product[]): Promise<void> {
+  const db = firestore();
+  const b = writeBatch(db);
+  const deltas: { id: string; delta: number }[] = [];
+  for (const s of lines) {
+    b.delete(doc(db, "shopSales", s.id));
+    const own = all.find((x) => x.id === s.productId);
+    deltas.push(...stockDeltas({ id: s.productId, qty: own ? own.qty : null }, s.parts, s.qty).map((d) => ({ ...d, delta: -d.delta })));
+  }
   applyDeltas(b, deltas, all);
   await b.commit();
 }

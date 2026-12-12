@@ -321,7 +321,8 @@ service cloud.firestore {
     match /shopSales/{id} {
       allow read, delete: if isStaff();
       allow create: if isStaff()
-        && request.resource.data.keys().hasOnly(['productId', 'name', 'qty', 'price', 'day', 'at', 'parts'])
+        && request.resource.data.keys().hasOnly(['productId', 'name', 'qty', 'price', 'day', 'at', 'parts', 'orderId'])
+        && (request.resource.data.get('orderId', null) == null || (request.resource.data.orderId is string && request.resource.data.orderId.size() <= 40))
         && request.resource.data.name is string && request.resource.data.name.size() <= 40
         && request.resource.data.qty is number && request.resource.data.qty > 0 && request.resource.data.qty <= 10000
         && request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 1000000

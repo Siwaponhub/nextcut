@@ -14,6 +14,8 @@ import {
   changeDue,
   groupTier,
   linesTotal,
+  groupOrders,
+  quickCash,
   priceUnits,
   purchaseTotal,
   sellableGroups,
@@ -201,5 +203,28 @@ describe("ปรับยอดสต็อกแบบบวก", () => {
     const [r] = summarizeDays(["2026-12-01"], { sales: [], expenses: [], adjustments, costs });
     expect(r.loss).toBe(0);
     expect(r.profit).toBe(0);
+  });
+});
+
+describe("ออเดอร์ / เงินที่ลูกค้าให้", () => {
+  it("รวมรายการขายเป็นออเดอร์ ไม่นับวัสดุเป็นชิ้น", () => {
+    const list = [
+      sale({ id: "a", orderId: "o1", qty: 2, price: 39, at: 5 }),
+      sale({ id: "b", orderId: "o1", qty: 1, price: 0, at: 5 }),
+      sale({ id: "old", qty: 1, price: 40, at: 1 }),
+      sale({ id: "c", orderId: "o2", qty: 1, price: 29, at: 9 }),
+    ];
+    const o = groupOrders(list);
+    expect(o.map((x) => [x.key, x.total, x.count, x.lines.length])).toEqual([
+      ["o:o2", 29, 1, 1],
+      ["o:o1", 78, 2, 2],
+      ["s:old", 40, 1, 1],
+    ]);
+  });
+  it("ปุ่มเงินลัด", () => {
+    expect(quickCash(96)).toEqual([96, 100, 500, 1000]);
+    expect(quickCash(118)).toEqual([118, 120, 150, 200]);
+    expect(quickCash(100)).toEqual([100, 500, 1000]);
+    expect(quickCash(0)).toEqual([]);
   });
 });
