@@ -214,6 +214,128 @@ service cloud.firestore {
         && (!('disabledFonts' in request.resource.data) || (request.resource.data.disabledFonts is list && request.resource.data.disabledFonts.size() <= 40));
     }
 
+    // ---------- สต็อก ยอดขาย ต้นทุน กำไร (ข้อ 38) ----------
+    // PIN เจ้าของ: ชั้นที่สองต่อจากรหัสร้าน (เครื่องต้องเป็นเครื่องของร้านก่อน) · เปลี่ยน PIN = ทุกเครื่องต้องกรอกใหม่
+    // พนักงาน (รหัสร้าน): ดูสินค้า/ของเหลือ บันทึกขาย ปรับยอดสต็อก · เจ้าของ (PIN): เพิ่ม/แก้สินค้า ต้นทุน ค่าใช้จ่าย
+    function ownerConfig() {
+      return /databases/$(database)/documents/config/owner;
+    }
+
+    function isOwner() {
+      return isStaff()
+        && exists(/databases/$(database)/documents/ownerDevices/$(request.auth.uid))
+        && get(/databases/$(database)/documents/ownerDevices/$(request.auth.uid)).data.passcode == get(ownerConfig()).data.passcode;
+    }
+
+    function validPin(d) {
+      return d.keys().hasOnly(['passcode', 'updatedAt'])
+        && d.passcode is string && d.passcode.size() >= 6 && d.passcode.size() <= 64
+        && d.updatedAt == request.time;
+    }
+
+    match /config/owner {
+      allow read: if false;
+      allow create: if isStaff() && !exists(ownerConfig()) && validPin(request.resource.data);
+      allow update: if isOwner() && validPin(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /publicConfig/owner {
+      allow get: if isStaff();
+      allow create: if isStaff() && !exists(ownerConfig()) && existsAfter(ownerConfig())
+        && request.resource.data.keys().hasOnly(['hasPasscode']) && request.resource.data.hasPasscode == true;
+      allow update, delete: if false;
+    }
+
+    match /ownerDevices/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if isStaff() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['passcode', 'createdAt'])
+        && request.resource.data.passcode == getAfter(ownerConfig()).data.passcode
+        && request.resource.data.createdAt == request.time;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    function isDayString(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function validParts(p) {
+      return p is list && p.size() <= 10;
+    }
+
+    function validProduct(d) {
+      return d.keys().hasOnly(['name', 'unit', 'qty', 'price', 'lowAt', 'parts', 'active', 'createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.unit is string && d.unit.size() > 0 && d.unit.size() <= 12
+        && (d.qty == null || (d.qty is number && d.qty >= -1000000 && d.qty <= 100000000))
+        && (d.price == null || (d.price is number && d.price >= 0 && d.price <= 1000000))
+        && (d.lowAt == null || (d.lowAt is number && d.lowAt >= 0 && d.lowAt <= 100000000))
+        && validParts(d.parts)
+        && d.active is bool
+        && d.createdAt is number;
+    }
+
+    // สินค้า/สต็อก: พนักงานอ่านได้ และแก้ได้เฉพาะจำนวนคงเหลือ (ตอนขาย/ปรับยอด) · เจ้าของแก้ได้ทุกช่อง
+    match /shopProducts/{id} {
+      allow read: if isStaff();
+      allow create: if isOwner() && validProduct(request.resource.data);
+      allow update: if (isOwner() && validProduct(request.resource.data))
+        || (isStaff() && changedOnly(['qty']) && resource.data.qty != null && request.resource.data.qty is number
+            && request.resource.data.qty >= -1000000 && request.resource.data.qty <= 100000000);
+      allow delete: if isOwner();
+    }
+
+    // ต้นทุนต่อหน่วย (ประวัติ) / ประวัติซื้อ / ค่าใช้จ่าย: เจ้าของเท่านั้น
+    match /shopCosts/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['history'])
+        && request.resource.data.history is list && request.resource.data.history.size() <= 500;
+    }
+
+    match /shopPurchases/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['productId', 'name', 'qty', 'total', 'day', 'at'])
+        && request.resource.data.qty is number && request.resource.data.total is number && isDayString(request.resource.data.day);
+      allow update, delete: if isOwner();
+    }
+
+    match /shopExpenses/{id} {
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['name', 'amount', 'day', 'monthly', 'until'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount <= 100000000
+        && isDayString(request.resource.data.day) && request.resource.data.monthly is bool
+        && (!('until' in request.resource.data) || isDayString(request.resource.data.until));
+      allow delete: if isOwner();
+    }
+
+    // ยอดขาย / ปรับยอดสต็อก: พนักงานบันทึกและอ่านได้ (ไม่มีต้นทุน) · ลบรายการขายที่กรอกผิดได้
+    match /shopSales/{id} {
+      allow read, delete: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['productId', 'name', 'qty', 'price', 'day', 'at', 'parts'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.qty is number && request.resource.data.qty > 0 && request.resource.data.qty <= 10000
+        && request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 1000000
+        && isDayString(request.resource.data.day) && request.resource.data.at is number
+        && validParts(request.resource.data.parts);
+      allow update: if false;
+    }
+
+    match /shopAdjustments/{id} {
+      allow read: if isOwner();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['productId', 'name', 'delta', 'reason', 'day', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.delta is number && request.resource.data.reason is string && request.resource.data.reason.size() <= 60
+        && isDayString(request.resource.data.day) && request.resource.data.at is number;
+      allow update, delete: if isOwner();
+    }
+
     match /presets/{id} {
       allow read: if true;
       allow create, update: if validPreset(request.resource.data);

@@ -6,6 +6,7 @@ import { checkDevice, describeError, registerDevice, setupShop, type DeviceStatu
 import { ImportPanel } from "./ImportPanel";
 import { LibraryPage } from "./LibraryPage";
 import { SessionsPage } from "./SessionsPage";
+import { MoneyPage } from "../money/MoneyPage";
 import type { SessionRecord } from "@/features/access/model";
 import { demoSessions } from "./demoSessions";
 import { CatMascot } from "@/features/booth/ui/CatMascot";
@@ -81,7 +82,7 @@ export default function AdminApp() {
 
 /** หลังร้านหลังกรอกรหัสแล้ว: แท็บ session ลูกค้า / คลังของแต่ง */
 function AdminShell({ onLockedOut, demo }: { onLockedOut: () => void; demo?: SessionRecord[] }) {
-  const [tab, setTab] = useState<"sessions" | "library">("sessions");
+  const [tab, setTab] = useState<"sessions" | "library" | "money">("sessions");
   return (
     <>
       <nav className={s.adminNav} aria-label="เมนูหลังร้าน">
@@ -91,8 +92,11 @@ function AdminShell({ onLockedOut, demo }: { onLockedOut: () => void; demo?: Ses
         <button type="button" aria-pressed={tab === "library"} onClick={() => setTab("library")}>
           คลังของแต่ง
         </button>
+        <button type="button" aria-pressed={tab === "money"} onClick={() => setTab("money")}>
+          การเงิน
+        </button>
       </nav>
-      {tab === "sessions" ? <SessionsPage onLockedOut={onLockedOut} demo={demo} /> : <LibraryPage />}
+      {tab === "sessions" ? <SessionsPage onLockedOut={onLockedOut} demo={demo} /> : tab === "library" ? <LibraryPage /> : <MoneyPage />}
     </>
   );
 }
