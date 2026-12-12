@@ -216,11 +216,13 @@ function RestockDialog({ product, onClose, onSaved }: { product: Product; onClos
 /** เพิ่ม/แก้สินค้า (เจ้าของ) */
 function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }: { product: Product | null; products: Product[]; cost: number; partCosts: Record<string, number>; onClose: () => void; onSaved: () => void }) {
   const isNew = product === null;
+  const cost4 = Math.round(cost * 1e4) / 1e4;
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "ชิ้น");
   const [tracked, setTracked] = useState(product ? product.qty !== null : true);
   const pu = usePurchase(product?.packSize);
-  const [costIn, setCostIn] = useState(isNew ? "" : String(cost));
+  const [costIn, setCostIn] = useState(isNew ? "" : String(cost4));
+  const [qtyEdit, setQtyEdit] = useState(product?.qty != null ? String(product.qty) : "");
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "");
   const [group, setGroup] = useState(product?.group ?? "");
   const [tFirst, setTFirst] = useState(product?.tier ? String(product.tier.first) : "");
@@ -244,9 +246,10 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const nameOk = cleanText(name).length > 0;
   const priceOk = gname ? tierSet !== null : price.trim() === "" || priceN !== null;
   const lowOk = lowAt.trim() === "" || lowN !== null;
-  const stockOk = !isNew || (tracked ? q !== null && t !== null : costIn.trim() === "" || cleanNumber(costIn) !== null);
+  const qtyEditN = cleanNumber(qtyEdit, 100_000_000);
+  const stockOk = isNew ? (tracked ? q !== null && t !== null : costIn.trim() === "" || cleanNumber(costIn) !== null) : (!tracked || qtyEditN !== null) && (costIn.trim() === "" || cleanNumber(costIn) !== null);
   // ต้นทุนต่อหน่วยที่ใช้โชว์กำไร: นับสต็อก = ราคารวม ÷ จำนวน (สินค้าที่มีอยู่ใช้ทุนปัจจุบัน) · บริการ = ที่กรอก · บวกส่วนประกอบ
-  const ownCost = tracked ? (isNew ? (q !== null && t !== null && q > 0 ? unitCostOf(t, q) : null) : cost) : (cleanNumber(costIn) ?? 0);
+  const ownCost = tracked ? (isNew ? (q !== null && t !== null && q > 0 ? unitCostOf(t, q) : null) : (cleanNumber(costIn) ?? cost)) : (cleanNumber(costIn) ?? 0);
   const partsCost = cleanParts.reduce((a, p) => a + p.per * (partCosts[p.id] ?? 0), 0);
   const unitCost = ownCost === null ? null : ownCost + partsCost;
   const profit = priceN !== null && unitCost !== null ? priceN - unitCost : null;
@@ -257,15 +260,13 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
     setBusy(true);
     setError(null);
     try {
-      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null, packSize: tracked ? (pu.mode === "pack" ? pu.size : (product?.packSize ?? null)) : null };
+      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null, packSize: tracked ? (isNew && pu.mode !== "pack" ? null : pu.size) : null };
       if (isNew) {
         await createProduct(base, tracked ? { kind: "tracked", qty: q ?? 0, total: t ?? 0 } : { kind: "untracked", cost: cleanNumber(costIn) ?? 0 });
       } else {
-        await updateProduct(product.id, base);
-        if (!tracked) {
-          const c = cleanNumber(costIn);
-          if (c !== null && c !== cost) await setUnitCost(product.id, c);
-        }
+        await updateProduct(product.id, tracked && qtyEditN !== null && qtyEditN !== product.qty ? { ...base, qty: qtyEditN } : base);
+        const c = cleanNumber(costIn);
+        if (c !== null && c !== cost4) await setUnitCost(product.id, c);
       }
       if (gname && tierSet) await syncGroupTier(gname, tierSet, products.filter((p) => p.id !== product?.id));
       onSaved();
@@ -305,6 +306,22 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
           ต้นทุนต่อหน่วย (บาท · ว่าง = 0 · ส่วนประกอบคิดเพิ่มให้เอง)
           <input inputMode="decimal" value={costIn} onChange={(e) => setCostIn(e.target.value)} />
         </label>
+      )}
+      {!isNew && tracked && (
+        <>
+          <label className={s.field}>
+            จำนวนคงเหลือ ({unit || "หน่วย"}) · แก้ตรงๆ ไม่นับเป็นของเสีย
+            <input inputMode="decimal" value={qtyEdit} onChange={(e) => setQtyEdit(e.target.value)} />
+          </label>
+          <label className={s.field}>
+            ต้นทุนต่อ{unit || "หน่วย"} (บาท · มีผลกับการขายหลังจากนี้ ยอดเก่าไม่เปลี่ยน)
+            <input inputMode="decimal" value={costIn} onChange={(e) => setCostIn(e.target.value)} />
+          </label>
+          <label className={s.field}>
+            {unit || "หน่วย"}ต่อแพ็ค (ไม่บังคับ ไว้เติมค่าตอนซื้อเพิ่ม)
+            <input inputMode="decimal" value={pu.packSize} onChange={(e) => pu.setPackSize(e.target.value)} />
+          </label>
+        </>
       )}
       <label className={s.field}>
         กลุ่มราคา (ว่าง = ไม่อยู่กลุ่ม · เช่น &quot;อะคริลิค&quot; ให้ทุกแบบพิมพ์ชื่อเดียวกัน)

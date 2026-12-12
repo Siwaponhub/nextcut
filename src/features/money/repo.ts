@@ -171,7 +171,7 @@ export async function createProduct(
 }
 
 /** แก้ชื่อ/หน่วย/ราคาขาย/ส่วนประกอบ (เจ้าของ) · ไม่แตะจำนวนและทุน */
-export async function updateProduct(id: string, input: Partial<ProductInput>): Promise<void> {
+export async function updateProduct(id: string, input: Partial<ProductInput> & { qty?: number }): Promise<void> {
   await updateDoc(doc(col("shopProducts"), id), input);
 }
 
