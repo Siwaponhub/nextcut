@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAsk } from "@/components/ui/useAsk";
 import { adminAsk } from "../admin/askTheme";
-import { baht, cleanNumber, cleanText, costAt, groupTier, isLow, unitCostOf, type CostMap, type Part, type Product } from "./model";
+import { baht, cleanNumber, cleanText, costAt, groupTier, isLow, isMaterial, unitCostOf, type CostMap, type Part, type Product } from "./model";
 import { adjustStock, createProduct, deleteProduct, describeError, restock, setUnitCost, syncGroupTier, updateProduct } from "./repo";
 import { PurchaseFields, usePurchase } from "./PurchaseFields";
 import m from "./money.module.css";
@@ -233,6 +233,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const [lowAt, setLowAt] = useState(product?.lowAt != null ? String(product.lowAt) : "");
   const [parts, setParts] = useState<{ id: string; per: string }[]>((product?.parts ?? []).map((p) => ({ id: p.id, per: String(p.per) })));
   const [active, setActive] = useState(product?.active ?? true);
+  const [material, setMaterial] = useState<boolean | null>(product ? isMaterial({ ...product, active: true }) : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -264,7 +265,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
     setBusy(true);
     setError(null);
     try {
-      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null, packSize: tracked ? (isNew && pu.mode !== "pack" ? null : pu.size) : null };
+      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null, packSize: tracked ? (isNew && pu.mode !== "pack" ? null : pu.size) : null, material: tracked && !gname ? (material ?? priceN === null) : null };
       if (isNew) {
         await createProduct(base, tracked ? { kind: "tracked", qty: q ?? 0, total: t ?? 0, remaining: remainN ?? undefined } : { kind: "untracked", cost: cleanNumber(costIn) ?? 0 });
       } else {
@@ -420,6 +421,12 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
         )}
         {others.length === 0 && <span className={m.hint}>เพิ่มวัตถุดิบ (เช่น กระดาษ) ที่นับสต็อกก่อน แล้วค่อยผูกที่นี่</span>}
       </fieldset>
+      {tracked && !gname && (
+        <label className={s.fieldInline}>
+          <input type="checkbox" checked={material ?? priceN === null} onChange={(e) => setMaterial(e.target.checked)} />
+          เป็นวัสดุ (เช่น กระดาษ) · โชว์ในตะกร้าให้กด −/+ ตอนขาย
+        </label>
+      )}
       {!isNew && (
         <label className={s.fieldInline}>
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />

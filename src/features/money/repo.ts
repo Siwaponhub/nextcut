@@ -57,6 +57,7 @@ function toProduct(d: QueryDocumentSnapshot<DocumentData>): Product {
     createdAt: num(x.createdAt),
     group: typeof x.group === "string" && x.group ? x.group : null,
     packSize: typeof x.packSize === "number" && x.packSize > 0 ? x.packSize : null,
+    material: typeof x.material === "boolean" ? x.material : null,
     tier: x.tier && typeof x.tier.first === "number" && typeof x.tier.next === "number" ? { first: x.tier.first, next: x.tier.next } : null,
   };
 }
@@ -145,6 +146,7 @@ export interface ProductInput {
   group: string | null;
   tier: Tier | null;
   packSize: number | null;
+  material: boolean | null;
 }
 
 /**

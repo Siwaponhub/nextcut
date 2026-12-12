@@ -14,6 +14,8 @@ import {
   changeDue,
   groupTier,
   linesTotal,
+  cartPriced,
+  isMaterial,
   groupOrders,
   quickCash,
   priceUnits,
@@ -226,5 +228,26 @@ describe("ออเดอร์ / เงินที่ลูกค้าให�
     expect(quickCash(118)).toEqual([118, 120, 150, 200]);
     expect(quickCash(100)).toEqual([100, 500, 1000]);
     expect(quickCash(0)).toEqual([]);
+  });
+});
+
+describe("ตะกร้าแบบจิ้มเข้า", () => {
+  const base: Product = { id: "x", name: "x", unit: "ชิ้น", qty: 10, price: null, lowAt: null, parts: [], active: true, createdAt: 0 };
+  const heart = { ...base, id: "heart", group: "พวง", tier: { first: 39, next: 19 } };
+  const star = { ...base, id: "star", group: "พวง", tier: { first: 39, next: 19 } };
+  const frame = { ...base, id: "frame", price: 29 };
+  const tiers = new Map([["พวง", { first: 39, next: 19 }]]);
+  it("คิดชิ้นแรก/ถัดไปรวมทั้งกลุ่ม สินค้าปกติใช้ราคาที่แก้ได้", () => {
+    const l = cartPriced([{ product: heart, qty: 2 }, { product: frame, qty: 1, price: 25 }, { product: star, qty: 1 }, { product: frame, qty: 0 }], tiers);
+    expect(linesTotal(l)).toBe(39 + 19 + 19 + 25);
+    expect(l.find((x) => x.product.id === "star")?.price).toBe(19);
+  });
+  it("วัสดุ: ตั้งเองได้ ไม่ตั้ง = นับสต็อกและไม่มีราคาขาย", () => {
+    expect(isMaterial(base)).toBe(true);
+    expect(isMaterial(frame)).toBe(false);
+    expect(isMaterial({ ...frame, material: true })).toBe(true);
+    expect(isMaterial({ ...base, material: false })).toBe(false);
+    expect(isMaterial({ ...base, qty: null })).toBe(false);
+    expect(isMaterial(heart)).toBe(false);
   });
 });

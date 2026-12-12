@@ -30,6 +30,8 @@ export interface Product {
   tier?: Tier | null;
   /** ชิ้นต่อแพ็คที่ซื้อ (ไว้เติมค่าตอนซื้อเพิ่ม) */
   packSize?: number | null;
+  /** ใช้เป็นวัสดุตอนขาย (เช่น กระดาษ) โชว์ในตะกร้าให้กด −/+ · ไม่ตั้ง = วัตถุดิบที่นับสต็อกและไม่มีราคาขาย */
+  material?: boolean | null;
 }
 
 export interface Tier {
@@ -317,6 +319,28 @@ export function priceUnits(units: Product[], tier: Tier): PricedLine[] {
     else lines.set(key, { product, qty: 1, price });
   });
   return [...lines.values()];
+}
+
+/** สินค้านี้โชว์เป็นวัสดุในตะกร้าไหม */
+export function isMaterial(p: Product): boolean {
+  if (!p.active || p.qty === null) return false;
+  return p.material ?? (p.price === null && !p.group);
+}
+
+/**
+ * ราคาตะกร้า: สินค้าปกติ = จำนวน × ราคา (แก้ราคาได้) · สินค้าในกลุ่มราคา = รวมทุกแบบในกลุ่ม ชิ้นแรกราคาเต็ม ที่เหลือราคาถัดไป (ตามลำดับที่ใส่)
+ */
+export function cartPriced(entries: { product: Product; qty: number; price?: number | null }[], tiers: Map<string, Tier>): PricedLine[] {
+  const out: PricedLine[] = [];
+  const units = new Map<string, Product[]>();
+  for (const e of entries) {
+    if (e.qty <= 0) continue;
+    const g = e.product.group;
+    if (g && tiers.has(g)) units.set(g, [...(units.get(g) ?? []), ...Array.from({ length: e.qty }, () => e.product)]);
+    else out.push({ product: e.product, qty: e.qty, price: e.price ?? e.product.price ?? 0 });
+  }
+  for (const [g, u] of units) out.push(...priceUnits(u, tiers.get(g) as Tier));
+  return out;
 }
 
 export function linesTotal(lines: PricedLine[]): number {

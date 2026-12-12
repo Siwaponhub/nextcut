@@ -265,7 +265,8 @@ service cloud.firestore {
     }
 
     function validProduct(d) {
-      return d.keys().hasOnly(['name', 'unit', 'qty', 'price', 'lowAt', 'parts', 'active', 'createdAt', 'group', 'tier', 'packSize'])
+      return d.keys().hasOnly(['name', 'unit', 'qty', 'price', 'lowAt', 'parts', 'active', 'createdAt', 'group', 'tier', 'packSize', 'material'])
+        && (d.get('material', null) == null || d.material is bool)
         && d.name is string && d.name.size() > 0 && d.name.size() <= 40
         && d.unit is string && d.unit.size() > 0 && d.unit.size() <= 12
         && (d.qty == null || (d.qty is number && d.qty >= -1000000 && d.qty <= 100000000))
