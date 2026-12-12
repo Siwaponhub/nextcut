@@ -225,6 +225,8 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const [qtyEdit, setQtyEdit] = useState(product?.qty != null ? String(product.qty) : "");
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "");
   const [group, setGroup] = useState(product?.group ?? "");
+  const [newGroup, setNewGroup] = useState(false);
+  const groupNames = [...new Set(products.flatMap((p) => (p.group ? [p.group] : [])))];
   const [tFirst, setTFirst] = useState(product?.tier ? String(product.tier.first) : "");
   const [tNext, setTNext] = useState(product?.tier ? String(product.tier.next) : "");
   const [lowAt, setLowAt] = useState(product?.lowAt != null ? String(product.lowAt) : "");
@@ -324,9 +326,30 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
         </>
       )}
       <label className={s.field}>
-        กลุ่มราคา (ว่าง = ไม่อยู่กลุ่ม · เช่น &quot;อะคริลิค&quot; ให้ทุกแบบพิมพ์ชื่อเดียวกัน)
-        <input value={group} maxLength={30} onChange={(e) => setGroup(e.target.value)} placeholder="เช่น อะคริลิค" />
+        กลุ่มราคา (สินค้าหลายแบบที่ขายราคาชิ้นแรก/ชิ้นถัดไปร่วมกัน เช่น อะคริลิค)
+        <select
+          value={newGroup ? "__new" : group}
+          onChange={(e) => {
+            const v = e.target.value;
+            setNewGroup(v === "__new");
+            setGroup(v === "__new" ? "" : v);
+          }}
+        >
+          <option value="">ไม่อยู่กลุ่ม</option>
+          {groupNames.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+          <option value="__new">+ สร้างกลุ่มใหม่…</option>
+        </select>
       </label>
+      {newGroup && (
+        <label className={s.field}>
+          ชื่อกลุ่มใหม่
+          <input value={group} maxLength={30} onChange={(e) => setGroup(e.target.value)} placeholder="เช่น อะคริลิค" autoFocus />
+        </label>
+      )}
       {gname ? (
         <>
           <label className={s.field}>

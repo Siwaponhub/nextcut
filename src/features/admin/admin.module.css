@@ -334,6 +334,7 @@
   align-items: center;
 }
 .field input,
+.field select,
 .fieldInline input {
   min-height: 44px;
   padding: 0 12px;
