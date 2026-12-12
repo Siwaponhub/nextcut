@@ -28,6 +28,8 @@ export interface Product {
   group?: string | null;
   /** ราคาชิ้นแรก/ชิ้นถัดไปของกลุ่ม (เก็บตรงกันทุกสินค้าในกลุ่ม) */
   tier?: Tier | null;
+  /** ชิ้นต่อแพ็คที่ซื้อ (ไว้เติมค่าตอนซื้อเพิ่ม) */
+  packSize?: number | null;
 }
 
 export interface Tier {
@@ -193,7 +195,8 @@ export function summarizeDays(days: string[], l: Ledger): DayRow[] {
   }
   for (const a of l.adjustments) {
     const r = rows.get(a.day);
-    if (r) r.loss += -a.delta * costAt(l.costs[a.productId], a.at);
+    // นับเฉพาะของหาย: เจอของเพิ่มตอนนับ (delta บวก) ไม่นับเป็นกำไรเกิน
+    if (r) r.loss += Math.max(0, -a.delta) * costAt(l.costs[a.productId], a.at);
   }
   for (const r of rows.values()) {
     for (const e of l.expenses) r.expense += expenseOnDay(e, r.day);

@@ -56,6 +56,7 @@ function toProduct(d: QueryDocumentSnapshot<DocumentData>): Product {
     active: x.active !== false,
     createdAt: num(x.createdAt),
     group: typeof x.group === "string" && x.group ? x.group : null,
+    packSize: typeof x.packSize === "number" && x.packSize > 0 ? x.packSize : null,
     tier: x.tier && typeof x.tier.first === "number" && typeof x.tier.next === "number" ? { first: x.tier.first, next: x.tier.next } : null,
   };
 }
@@ -143,6 +144,7 @@ export interface ProductInput {
   active: boolean;
   group: string | null;
   tier: Tier | null;
+  packSize: number | null;
 }
 
 /**
@@ -181,7 +183,7 @@ export async function deleteProduct(id: string): Promise<void> {
 }
 
 /** ซื้อเพิ่ม (เจ้าของ): ทุนต่อหน่วยถัวเฉลี่ยถ่วงน้ำหนัก · สต็อกเพิ่ม · เก็บประวัติซื้อ */
-export async function restock(id: string, qty: number, total: number): Promise<void> {
+export async function restock(id: string, qty: number, total: number, packSize?: number | null): Promise<void> {
   const db = firestore();
   const now = Date.now();
   await runTransaction(db, async (tx) => {
@@ -193,7 +195,7 @@ export async function restock(id: string, qty: number, total: number): Promise<v
     const history = ((c.data()?.history ?? []) as CostEntry[]).slice(-200);
     const last = history.length ? history[history.length - 1].unitCost : 0;
     const next = blendCost(have, last, qty, total);
-    tx.update(pRef, { qty: have + qty });
+    tx.update(pRef, packSize ? { qty: have + qty, packSize } : { qty: have + qty });
     tx.set(cRef, { history: [...history, { at: now, unitCost: next }] });
     tx.set(doc(col("shopPurchases")), { productId: id, name: String(p.data().name ?? ""), qty, total, day: bangkokDay(now), at: now });
   });

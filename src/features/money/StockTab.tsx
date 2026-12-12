@@ -174,7 +174,7 @@ function AdjustDialog({ product, onClose }: { product: Product; onClose: () => v
 
 /** ซื้อเพิ่ม: ทุนต่อหน่วยถัวเฉลี่ยกับของที่เหลือ */
 function RestockDialog({ product, onClose, onSaved }: { product: Product; onClose: () => void; onSaved: () => void }) {
-  const pu = usePurchase();
+  const pu = usePurchase(product.packSize);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { q, total: t } = pu;
@@ -184,7 +184,7 @@ function RestockDialog({ product, onClose, onSaved }: { product: Product; onClos
     if (!ok || q === null || t === null) return;
     setBusy(true);
     try {
-      await restock(product.id, q, t);
+      await restock(product.id, q, t, pu.mode === "pack" ? pu.size : null);
       onSaved();
     } catch (e) {
       setError(describeError(e));
@@ -219,7 +219,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState(product?.unit ?? "ชิ้น");
   const [tracked, setTracked] = useState(product ? product.qty !== null : true);
-  const pu = usePurchase();
+  const pu = usePurchase(product?.packSize);
   const [costIn, setCostIn] = useState(isNew ? "" : String(cost));
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "");
   const [group, setGroup] = useState(product?.group ?? "");
@@ -257,7 +257,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
     setBusy(true);
     setError(null);
     try {
-      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null };
+      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null, packSize: tracked ? (pu.mode === "pack" ? pu.size : (product?.packSize ?? null)) : null };
       if (isNew) {
         await createProduct(base, tracked ? { kind: "tracked", qty: q ?? 0, total: t ?? 0 } : { kind: "untracked", cost: cleanNumber(costIn) ?? 0 });
       } else {

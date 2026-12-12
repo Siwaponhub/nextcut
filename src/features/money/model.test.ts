@@ -194,3 +194,12 @@ describe("group tier pricing", () => {
     expect(changeDue(118, null)).toBeNull();
   });
 });
+
+describe("ปรับยอดสต็อกแบบบวก", () => {
+  it("เจอของเพิ่มตอนนับ ไม่นับเป็นกำไร (ไม่ติดลบใน loss)", () => {
+    const adjustments: Adjustment[] = [{ id: "a", productId: "paper", name: "กระดาษ", delta: 5, reason: "นับสต็อกใหม่", day: "2026-12-01", at: 2 * H }];
+    const [r] = summarizeDays(["2026-12-01"], { sales: [], expenses: [], adjustments, costs });
+    expect(r.loss).toBe(0);
+    expect(r.profit).toBe(0);
+  });
+});
