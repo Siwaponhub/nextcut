@@ -240,3 +240,23 @@
   background: var(--a-pink-bg);
   font-weight: 600;
 }
+
+/* ตะกร้า + ยอดชำระ */
+.cart {
+  position: sticky;
+  bottom: 8px;
+  width: min(100%, 520px);
+  z-index: 5;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
+}
+.payLabel {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  color: var(--a-muted, #7a6a5a);
+}
+.pay {
+  margin: 0;
+  font-size: 2.4rem;
+  font-weight: 800;
+  line-height: 1.1;
+}

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useAsk } from "@/components/ui/useAsk";
 import { adminAsk } from "../admin/askTheme";
-import { baht, cleanNumber, cleanText, costAt, isLow, unitCostOf, type CostMap, type Part, type Product } from "./model";
-import { adjustStock, createProduct, deleteProduct, describeError, restock, setUnitCost, updateProduct } from "./repo";
+import { baht, cleanNumber, cleanText, costAt, groupTier, isLow, unitCostOf, type CostMap, type Part, type Product } from "./model";
+import { adjustStock, createProduct, deleteProduct, describeError, restock, setUnitCost, syncGroupTier, updateProduct } from "./repo";
 import { PurchaseFields, usePurchase } from "./PurchaseFields";
 import m from "./money.module.css";
 import s from "../admin/admin.module.css";
@@ -222,6 +222,9 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
   const pu = usePurchase();
   const [costIn, setCostIn] = useState(isNew ? "" : String(cost));
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : "");
+  const [group, setGroup] = useState(product?.group ?? "");
+  const [tFirst, setTFirst] = useState(product?.tier ? String(product.tier.first) : "");
+  const [tNext, setTNext] = useState(product?.tier ? String(product.tier.next) : "");
   const [lowAt, setLowAt] = useState(product?.lowAt != null ? String(product.lowAt) : "");
   const [parts, setParts] = useState<{ id: string; per: string }[]>((product?.parts ?? []).map((p) => ({ id: p.id, per: String(p.per) })));
   const [active, setActive] = useState(product?.active ?? true);
@@ -230,11 +233,16 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
 
   const others = products.filter((p) => p.id !== product?.id && p.qty !== null);
   const { q, total: t } = pu;
-  const priceN = price.trim() === "" ? null : cleanNumber(price);
+  const gname = cleanText(group, 30);
+  const sibling = gname ? groupTier(gname, products.filter((p) => p.id !== product?.id)) : null;
+  const firstN = tFirst.trim() === "" ? (sibling?.first ?? null) : cleanNumber(tFirst, 1_000_000);
+  const nextN = tNext.trim() === "" ? (sibling?.next ?? null) : cleanNumber(tNext, 1_000_000);
+  const tierSet = firstN !== null && nextN !== null ? { first: firstN, next: nextN } : null;
+  const priceN = gname ? null : price.trim() === "" ? null : cleanNumber(price);
   const lowN = lowAt.trim() === "" ? null : cleanNumber(lowAt);
   const cleanParts: Part[] = parts.filter((p) => p.id && cleanNumber(p.per) && Number(p.per) > 0).map((p) => ({ id: p.id, per: Number(p.per) }));
   const nameOk = cleanText(name).length > 0;
-  const priceOk = price.trim() === "" || priceN !== null;
+  const priceOk = gname ? tierSet !== null : price.trim() === "" || priceN !== null;
   const lowOk = lowAt.trim() === "" || lowN !== null;
   const stockOk = !isNew || (tracked ? q !== null && t !== null : costIn.trim() === "" || cleanNumber(costIn) !== null);
   // ต้นทุนต่อหน่วยที่ใช้โชว์กำไร: นับสต็อก = ราคารวม ÷ จำนวน (สินค้าที่มีอยู่ใช้ทุนปัจจุบัน) · บริการ = ที่กรอก · บวกส่วนประกอบ
@@ -249,7 +257,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
     setBusy(true);
     setError(null);
     try {
-      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active };
+      const base = { name: cleanText(name), unit: cleanText(unit, 12), price: priceN, lowAt: tracked ? lowN : null, parts: cleanParts, active, group: gname || null, tier: gname ? tierSet : null };
       if (isNew) {
         await createProduct(base, tracked ? { kind: "tracked", qty: q ?? 0, total: t ?? 0 } : { kind: "untracked", cost: cleanNumber(costIn) ?? 0 });
       } else {
@@ -259,6 +267,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
           if (c !== null && c !== cost) await setUnitCost(product.id, c);
         }
       }
+      if (gname && tierSet) await syncGroupTier(gname, tierSet, products.filter((p) => p.id !== product?.id));
       onSaved();
     } catch (e) {
       setError(describeError(e));
@@ -298,15 +307,40 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
         </label>
       )}
       <label className={s.field}>
-        ราคาขายต่อหน่วย (บาท · ว่าง = ไม่ได้ขาย เป็นวัตถุดิบ)
-        <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+        กลุ่มราคา (ว่าง = ไม่อยู่กลุ่ม · เช่น &quot;อะคริลิค&quot; ให้ทุกแบบพิมพ์ชื่อเดียวกัน)
+        <input value={group} maxLength={30} onChange={(e) => setGroup(e.target.value)} placeholder="เช่น อะคริลิค" />
       </label>
-      {priceN !== null && (
-        <p className={profit !== null && profit < 0 ? s.error : m.hint}>
-          {profit === null
-            ? "ใส่ต้นทุนเพื่อดูกำไร"
-            : `ต้นทุน ${baht(unitCost ?? 0)} → กำไร ${baht(profit)} ต่อ${unit || "หน่วย"} (${priceN > 0 ? Math.round((profit / priceN) * 100) : 0}%)${profit < 0 ? " · ขายต่ำกว่าทุน!" : ""}`}
-        </p>
+      {gname ? (
+        <>
+          <label className={s.field}>
+            ราคาชิ้นแรก (บาท){sibling ? ` · ตอนนี้ ${sibling.first}` : ""}
+            <input inputMode="decimal" value={tFirst} onChange={(e) => setTFirst(e.target.value)} placeholder={sibling ? String(sibling.first) : ""} />
+          </label>
+          <label className={s.field}>
+            ราคาชิ้นถัดไป (บาท){sibling ? ` · ตอนนี้ ${sibling.next}` : ""}
+            <input inputMode="decimal" value={tNext} onChange={(e) => setTNext(e.target.value)} placeholder={sibling ? String(sibling.next) : ""} />
+          </label>
+          {tierSet && unitCost !== null && (
+            <p className={m.hint}>
+              ต้นทุน {baht(unitCost)} → กำไรชิ้นแรก {baht(tierSet.first - unitCost)} · ชิ้นถัดไป {baht(tierSet.next - unitCost)}
+            </p>
+          )}
+          <p className={m.hint}>ราคานี้ใช้กับทุกแบบในกลุ่ม (บันทึกแล้วปรับให้ตรงกันทุกสินค้า)</p>
+        </>
+      ) : (
+        <>
+          <label className={s.field}>
+            ราคาขายต่อหน่วย (บาท · ว่าง = ไม่ได้ขาย เป็นวัตถุดิบ)
+            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </label>
+          {priceN !== null && (
+            <p className={profit !== null && profit < 0 ? s.error : m.hint}>
+              {profit === null
+                ? "ใส่ต้นทุนเพื่อดูกำไร"
+                : `ต้นทุน ${baht(unitCost ?? 0)} → กำไร ${baht(profit)} ต่อ${unit || "หน่วย"} (${priceN > 0 ? Math.round((profit / priceN) * 100) : 0}%)${profit < 0 ? " · ขายต่ำกว่าทุน!" : ""}`}
+            </p>
+          )}
+        </>
       )}
       {tracked && (
         <label className={s.field}>

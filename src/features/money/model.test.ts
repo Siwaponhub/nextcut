@@ -11,7 +11,12 @@ import {
   expenseOnDay,
   isLow,
   shiftMonth,
+  changeDue,
+  groupTier,
+  linesTotal,
+  priceUnits,
   purchaseTotal,
+  sellableGroups,
   spreadOverMonths,
   stockDeltas,
   summarizeDays,
@@ -20,6 +25,7 @@ import {
   unitCostWithParts,
   type Adjustment,
   type Expense,
+  type Product,
   type Sale,
 } from "./model";
 
@@ -156,5 +162,35 @@ describe("purchaseTotal", () => {
     expect(purchaseTotal(50, 0.5, "unit")).toBe(25);
     expect(purchaseTotal(3, 0.1, "unit")).toBe(0.3);
     expect(purchaseTotal(50, 25, "total")).toBe(25);
+  });
+});
+
+describe("group tier pricing", () => {
+  const mk = (id: string): Product => ({ id, name: id, unit: "ชิ้น", qty: 10, price: null, lowAt: null, parts: [], active: true, createdAt: 0, group: "อะคริลิค", tier: { first: 69, next: 49 } });
+  const sq = mk("sq");
+  const heart = mk("heart");
+  const tier = { first: 69, next: 49 };
+
+  it("first piece full price, rest discounted, any variant", () => {
+    const lines = priceUnits([sq, heart], tier);
+    expect(lines.map((l) => [l.product.id, l.qty, l.price])).toEqual([["sq", 1, 69], ["heart", 1, 49]]);
+    expect(linesTotal(lines)).toBe(118);
+  });
+  it("merges same variant at the same price", () => {
+    const lines = priceUnits([heart, heart, sq, heart], tier);
+    expect(lines.map((l) => [l.product.id, l.qty, l.price])).toEqual([["heart", 1, 69], ["heart", 2, 49], ["sq", 1, 49]]);
+    expect(linesTotal(lines)).toBe(69 + 49 * 3);
+  });
+  it("finds group tier and sellable groups", () => {
+    const off = { ...mk("off"), active: false };
+    const g = sellableGroups([off, sq, heart, { ...mk("plain"), group: null, tier: null }]);
+    expect(g).toHaveLength(1);
+    expect(g[0].members.map((p) => p.id)).toEqual(["sq", "heart"]);
+    expect(groupTier("ไม่มี", [sq])).toBeNull();
+  });
+  it("computes change", () => {
+    expect(changeDue(118, 200)).toBe(82);
+    expect(changeDue(118, 100)).toBeNull();
+    expect(changeDue(118, null)).toBeNull();
   });
 });

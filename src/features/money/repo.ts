@@ -30,6 +30,7 @@ import {
   type Part,
   type Product,
   type Sale,
+  type Tier,
 } from "./model";
 
 /** อ่าน/เขียนสต็อก ยอดขาย ค่าใช้จ่าย ต้นทุน (กฎอยู่ใน firestore.rules) · ต้นทุน/ค่าใช้จ่าย/ประวัติซื้อ = เจ้าของเท่านั้น */
@@ -54,6 +55,8 @@ function toProduct(d: QueryDocumentSnapshot<DocumentData>): Product {
     parts: parts(x.parts),
     active: x.active !== false,
     createdAt: num(x.createdAt),
+    group: typeof x.group === "string" && x.group ? x.group : null,
+    tier: x.tier && typeof x.tier.first === "number" && typeof x.tier.next === "number" ? { first: x.tier.first, next: x.tier.next } : null,
   };
 }
 
@@ -138,6 +141,8 @@ export interface ProductInput {
   lowAt: number | null;
   parts: Part[];
   active: boolean;
+  group: string | null;
+  tier: Tier | null;
 }
 
 /**
@@ -236,6 +241,31 @@ export async function recordSale(p: Product, qty: number, price: number, day: st
   const b = writeBatch(db);
   b.set(doc(col("shopSales")), { productId: p.id, name: p.name, qty, price, day, at: now, parts: p.parts });
   applyDeltas(b, stockDeltas(p, p.parts, qty), all);
+  await b.commit();
+}
+
+/**
+ * บันทึกออเดอร์ทั้งตะกร้า: ทุกบรรทัดเป็นรายการขายของตัวเอง (วัสดุที่ใช้ เช่น กระดาษ = บรรทัดราคา 0) + ตัดสต็อกรวมในชุดเดียว
+ * สต็อกไม่พอ/ราคาติดลบ ไม่ตัด (กรองก่อนเรียก)
+ */
+export async function recordOrder(lines: { product: Product; qty: number; price: number }[], day: string, all: Product[]): Promise<void> {
+  if (lines.length === 0) return;
+  const db = firestore();
+  const now = Date.now();
+  const b = writeBatch(db);
+  const deltas: { id: string; delta: number }[] = [];
+  for (const l of lines) {
+    b.set(doc(col("shopSales")), { productId: l.product.id, name: l.product.name, qty: l.qty, price: l.price, day, at: now, parts: l.product.parts });
+    deltas.push(...stockDeltas(l.product, l.product.parts, l.qty));
+  }
+  applyDeltas(b, deltas, all);
+  await b.commit();
+}
+
+/** ตั้งราคาขั้นบันไดให้ทุกสินค้าในกลุ่มตรงกัน (เจ้าของ) */
+export async function syncGroupTier(group: string, tier: Tier, all: Product[]): Promise<void> {
+  const b = writeBatch(firestore());
+  for (const p of all) if (p.group === group && (p.tier?.first !== tier.first || p.tier?.next !== tier.next)) b.update(doc(col("shopProducts"), p.id), { tier });
   await b.commit();
 }
 

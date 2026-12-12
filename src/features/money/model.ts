@@ -24,6 +24,15 @@ export interface Product {
   parts: Part[];
   active: boolean;
   createdAt: number;
+  /** กลุ่มราคา เช่น "อะคริลิค": หลายแบบ (สินค้าแยก สต็อก/ทุนแยก) ขายราคาขั้นบันไดร่วมกัน */
+  group?: string | null;
+  /** ราคาชิ้นแรก/ชิ้นถัดไปของกลุ่ม (เก็บตรงกันทุกสินค้าในกลุ่ม) */
+  tier?: Tier | null;
+}
+
+export interface Tier {
+  first: number;
+  next: number;
 }
 
 /** ต้นทุนต่อหน่วย ณ เวลาหนึ่ง (เจ้าของเท่านั้นที่อ่านได้) */
@@ -267,4 +276,49 @@ export function spreadOverMonths(price: number, months: number, buyDay: string):
 /** ราคาซื้อรวมจากที่กรอก: โหมด "total" = ค่าที่กรอกคือราคารวม · "unit" = ค่าที่กรอกคือราคาต่อชิ้น × จำนวน */
 export function purchaseTotal(qty: number, price: number, mode: "total" | "unit"): number {
   return mode === "unit" ? Math.round(qty * price * 1e4) / 1e4 : price;
+}
+
+// ---------------- กลุ่มราคา (ชิ้นแรก/ชิ้นถัดไป) ----------------
+
+/** ราคาขั้นบันไดของกลุ่ม: ใช้ค่าจากสินค้าตัวแรกในกลุ่มที่ตั้งไว้ */
+export function groupTier(group: string, products: Product[]): Tier | null {
+  return products.find((p) => p.group === group && p.tier)?.tier ?? null;
+}
+
+/** ชื่อกลุ่มที่เปิดขายได้ (มีราคาและมีสินค้าเปิดใช้งาน) */
+export function sellableGroups(products: Product[]): { group: string; tier: Tier; members: Product[] }[] {
+  const names = [...new Set(products.filter((p) => p.group).map((p) => p.group as string))];
+  return names.flatMap((group) => {
+    const tier = groupTier(group, products);
+    const members = products.filter((p) => p.group === group && p.active);
+    return tier && members.length > 0 ? [{ group, tier, members }] : [];
+  });
+}
+
+export interface PricedLine {
+  product: Product;
+  qty: number;
+  price: number;
+}
+
+/** units = ชิ้นที่ขายตามลำดับที่เลือก (หนึ่งรายการต่อชิ้น) · ชิ้นแรกราคา first ที่เหลือ next · รวมชิ้นแบบเดียวราคาเดียวกันเป็นบรรทัดเดียว */
+export function priceUnits(units: Product[], tier: Tier): PricedLine[] {
+  const lines = new Map<string, PricedLine>();
+  units.forEach((product, i) => {
+    const price = i === 0 ? tier.first : tier.next;
+    const key = `${product.id}|${price}`;
+    const l = lines.get(key);
+    if (l) l.qty += 1;
+    else lines.set(key, { product, qty: 1, price });
+  });
+  return [...lines.values()];
+}
+
+export function linesTotal(lines: PricedLine[]): number {
+  return round2(lines.reduce((a, l) => a + l.qty * l.price, 0));
+}
+
+/** เงินทอน (ว่าง/ไม่พอ = null) */
+export function changeDue(total: number, given: number | null): number | null {
+  return given !== null && given >= total ? round2(given - total) : null;
 }

@@ -265,13 +265,16 @@ service cloud.firestore {
     }
 
     function validProduct(d) {
-      return d.keys().hasOnly(['name', 'unit', 'qty', 'price', 'lowAt', 'parts', 'active', 'createdAt'])
+      return d.keys().hasOnly(['name', 'unit', 'qty', 'price', 'lowAt', 'parts', 'active', 'createdAt', 'group', 'tier'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 40
         && d.unit is string && d.unit.size() > 0 && d.unit.size() <= 12
         && (d.qty == null || (d.qty is number && d.qty >= -1000000 && d.qty <= 100000000))
         && (d.price == null || (d.price is number && d.price >= 0 && d.price <= 1000000))
         && (d.lowAt == null || (d.lowAt is number && d.lowAt >= 0 && d.lowAt <= 100000000))
         && validParts(d.parts)
+        && (d.get('group', null) == null || (d.group is string && d.group.size() <= 30))
+        && (d.get('tier', null) == null || (d.tier.keys().hasOnly(['first', 'next']) && d.tier.first is number && d.tier.first >= 0 && d.tier.first <= 1000000
+            && d.tier.next is number && d.tier.next >= 0 && d.tier.next <= 1000000))
         && d.active is bool
         && d.createdAt is number;
     }
