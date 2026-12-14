@@ -34,24 +34,77 @@ function Swatch({ id }: { id: string }) {
   return <canvas ref={ref} style={{ width: 56, height: 56, display: "block", borderRadius: 12 }} aria-hidden="true" />;
 }
 
-/** เลือกพื้นหลังทั้งบอร์ด: ของร้าน (ที่เปิด "ใช้เป็นพื้นหลังบอร์ด") ก่อน แล้วชุดตั้งต้น */
+const STEP = 1.25;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** เลือกพื้นหลังทั้งบอร์ด: ของร้าน (ที่เปิด "ใช้เป็นพื้นหลังบอร์ด") ก่อน แล้วชุดตั้งต้น · ปรับเต็มบอร์ด/ปูลาย และขนาดได้ */
 export function BackgroundPicker({
   value,
   shop = [],
+  fit,
+  scale,
   onPick,
+  onFit,
+  onScale,
+  onScaleEnd,
   onClose,
 }: {
   value: string;
   shop?: LibraryAsset[];
+  /** แบบของรูปของร้านที่เลือกอยู่ · ไม่มี = ลายตั้งต้น (ปูลายอย่างเดียว) */
+  fit?: "tile" | "cover";
+  scale: number;
   onPick: (id: string) => void;
+  onFit: (fit: "tile" | "cover") => void;
+  /** ระหว่างลาก (ยังไม่นับเป็นหนึ่งครั้งในประวัติ) */
+  onScale: (scale: number) => void;
+  onScaleEnd: () => void;
   onClose: () => void;
 }) {
+  // เต็มบอร์ดซูมได้แค่เข้า (ย่อแล้วจะเห็นขอบว่าง) · ปูลายย่อ/ขยายได้
+  const min = fit === "cover" ? 1 : 0.3;
+  const max = 3;
+  const bump = (k: number) => {
+    onScale(round2(Math.min(max, Math.max(min, scale * k))));
+    onScaleEnd();
+  };
   return (
     <section className={s.panel} aria-label="พื้นหลัง">
       <div className={s.head}>
         <span className={s.title}>พื้นหลัง</span>
         <button type="button" className={`${s.chip} ${s.iconChip}`} onClick={onClose} aria-label="ปิด" title="ปิด">
           <Icon name="close" />
+        </button>
+      </div>
+      {fit && (
+        <div className={s.curveRow} role="group" aria-label="แบบพื้นหลัง">
+          <button type="button" className={s.chip} aria-pressed={fit === "cover"} onClick={() => onFit("cover")}>
+            เต็มบอร์ด
+          </button>
+          <button type="button" className={s.chip} aria-pressed={fit === "tile"} onClick={() => onFit("tile")}>
+            ปูลาย
+          </button>
+        </div>
+      )}
+      <div className={s.curveRow}>
+        <span className={s.rowLabel}>ขนาด</span>
+        <button type="button" className={`${s.chip} ${s.iconChip}`} onClick={() => bump(1 / STEP)} disabled={scale <= min} aria-label="ย่อพื้นหลัง">
+          −
+        </button>
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={0.05}
+          value={Math.min(max, Math.max(min, scale))}
+          onChange={(e) => onScale(Number(e.target.value))}
+          onPointerUp={onScaleEnd}
+          onKeyUp={onScaleEnd}
+          onBlur={onScaleEnd}
+          aria-label="ขนาดพื้นหลัง"
+        />
+        <button type="button" className={`${s.chip} ${s.iconChip}`} onClick={() => bump(STEP)} disabled={scale >= max} aria-label="ขยายพื้นหลัง">
+          +
         </button>
       </div>
       <div className={s.trayGrid}>

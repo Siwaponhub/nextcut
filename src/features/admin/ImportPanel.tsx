@@ -99,7 +99,7 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
           recommended: false,
           active: true,
           order: base + done + 1,
-          ...(type === "background" ? { mode: c.mode ?? "tile", tile: 60, asBoard: true, asPaper: c.mode !== "cover", edge: "torn" as const } : {}),
+          ...(type === "background" ? { asBoard: true, asPaper: true, edge: "torn" as const } : {}),
         });
         done++;
       }
@@ -238,7 +238,6 @@ export function ImportPanel({ type, existing, onClose }: { type: AssetType; exis
                   {dupKeys.has(c.key) && <span className={`${s.pill} ${s.toneWait}`}>ซ้ำ</span>}
                   {c.flags.small && <span className={`${s.pill} ${s.toneDanger}`}>เล็กเกินไป</span>}
                   {c.flags.edge && <span className={`${s.pill} ${s.toneWarn}`}>ตรวจขอบ</span>}
-                  {c.mode && <span className={`${s.pill} ${s.toneMute}`}>{c.mode === "tile" ? "ปูลาย" : "เต็มบอร์ด"}</span>}
                 </div>
               </li>
             ))}

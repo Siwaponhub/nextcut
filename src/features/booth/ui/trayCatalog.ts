@@ -71,7 +71,7 @@ export function tabCover(t: TrayTab): TrayEntry | undefined {
 
 export function buildTrayTabs(lib: LibraryAsset[], categoryOrder: string[] = [], covers: Record<string, string> = {}): TrayTab[] {
   const stickers = lib.filter((a) => a.type === "sticker");
-  const papers = lib.filter((a) => a.type === "background" && a.asPaper && a.mode !== "cover");
+  const papers = lib.filter((a) => a.type === "background" && a.asPaper);
   const cats = sortCategories([...new Set(stickers.map((a) => a.category))], categoryOrder);
   const shopTabs: TrayTab[] = cats.map((c) => {
     const items = stickers.filter((a) => a.category === c);

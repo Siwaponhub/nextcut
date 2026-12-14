@@ -1,4 +1,4 @@
-import { alphaMask, autoTolerance, dHash, floodFillBackground, hasTransparency, looksTileable, matteRgba, removeHoles, segmentPieces, type Box, type Rgba } from "./imageOps";
+import { alphaMask, autoTolerance, dHash, floodFillBackground, hasTransparency, matteRgba, removeHoles, segmentPieces, type Box, type Rgba } from "./imageOps";
 
 /**
  * นำเข้าไฟล์จากเครื่องพนักงาน → ชิ้นสติ๊กเกอร์ / พื้นหลัง พร้อมเก็บ (data URL)
@@ -8,7 +8,6 @@ import { alphaMask, autoTolerance, dHash, floodFillBackground, hasTransparency, 
 /** ด้านยาวสุดตอนประมวลผล (เร็วพอ และแยกชิ้นได้ละเอียดพอ) */
 const WORK_SIDE = 1600;
 const STICKER_SIDE = 512;
-const TILE_SIDE = 512;
 const COVER_SIDE = 1200;
 /** เพดานขนาดเอกสาร Firestore (เผื่อช่องอื่น) */
 const MAX_DATA_URL = 880_000;
@@ -23,7 +22,6 @@ export interface Candidate {
   name: string;
   category: string;
   file: string;
-  mode?: "tile" | "cover";
   /** ข้อสังเกตอัตโนมัติ */
   flags: { small?: boolean; edge?: boolean; tooBig?: boolean };
   selected: boolean;
@@ -179,11 +177,10 @@ export async function stickerCandidates(file: File, category: string, tolerance:
   });
 }
 
-/** ไฟล์พื้นหลัง → ปูลาย (ขอบต่อกันเนียน) หรือเต็มบอร์ด */
+/** ไฟล์พื้นหลัง: เก็บขนาดเดียว (เต็มบอร์ดหรือปูลาย ลูกค้าเลือกเองตอนแต่ง) */
 export async function backgroundCandidate(file: File, category: string): Promise<Candidate> {
-  const { rgba, canvas } = await loadRgba(file, 2000);
-  const mode = looksTileable(rgba) ? "tile" : "cover";
-  const c = shrink(canvas, mode === "tile" ? TILE_SIDE : COVER_SIDE);
+  const { canvas } = await loadRgba(file, 2000);
+  const c = shrink(canvas, COVER_SIDE);
   return {
     key: key(),
     type: "background",
@@ -194,7 +191,6 @@ export async function backgroundCandidate(file: File, category: string): Promise
     name: nameFromFile(file.name),
     category,
     file: file.name,
-    mode,
     flags: {},
     selected: true,
   };

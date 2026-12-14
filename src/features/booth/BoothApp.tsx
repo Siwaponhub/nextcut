@@ -60,9 +60,10 @@ import { Tray } from "./ui/Tray";
 import { buildTrayTabs, pushRecent, readRecent, type TrayEntry } from "./ui/trayCatalog";
 import { useLibrary } from "@/features/library/useLibrary";
 import { libId } from "@/features/library/types";
-import { libraryAsset } from "./canvas/library";
+import { backgroundFit, libraryAsset } from "./canvas/library";
 import { useBoothSession } from "./session";
 import s from "./booth.module.css";
+import p from "./ui/panel.module.css";
 
 /** จอกว้างแนวนอน (แท็บเล็ต): บอร์ดซ้าย แผงขวา */
 const MQ_WIDE = "(min-width: 900px) and (orientation: landscape)";
@@ -823,11 +824,18 @@ export default function BoothApp() {
       />
     );
   } else if (effectivePanel === "bg") {
+    const bgLib = libId(board.background) ? libraryAsset(libId(board.background)!) : undefined;
     side = (
       <BackgroundPicker
         value={board.background}
         shop={library.assets.filter((a) => a.type === "background" && a.asBoard)}
-        onPick={(id) => change((b) => ({ ...b, background: id }))}
+        fit={bgLib ? (board.bgFit ?? backgroundFit(bgLib)) : undefined}
+        scale={board.bgScale ?? 1}
+        // เปลี่ยนรูปหรือแบบ: ขนาดกลับเป็นค่าตั้งต้น
+        onPick={(id) => change((b) => ({ ...b, background: id, bgFit: undefined, bgScale: undefined }))}
+        onFit={(fit) => change((b) => ({ ...b, bgFit: fit, bgScale: undefined }))}
+        onScale={(v) => live((b) => ({ ...b, bgScale: v }))}
+        onScaleEnd={settle}
         onClose={() => setPanel("none")}
       />
     );
@@ -858,6 +866,17 @@ export default function BoothApp() {
         onGestureEnd={settle}
         onPick={() => pickInto({ slotId: selectedSlot.id })}
         onSwap={selectedSlot.photoId && canSwap ? () => startSwap({ slotId: selectedSlot.id }) : undefined}
+        top={
+          <div className={p.curveRow} role="group" aria-label="มุมช่องรูป (ทุกช่อง)">
+            <span className={p.rowLabel}>มุมรูป</span>
+            <button type="button" className={p.chip} aria-pressed={board.slotCorner === "square"} onClick={() => change((b) => ({ ...b, slotCorner: "square" }))}>
+              ◻ เหลี่ยม
+            </button>
+            <button type="button" className={p.chip} aria-pressed={board.slotCorner !== "square"} onClick={() => change((b) => ({ ...b, slotCorner: undefined }))}>
+              ▢ มน
+            </button>
+          </div>
+        }
         onRemove={() => change((b) => mirrorSpots(setSlotPhoto(b, selectedSlot.id, null), [{ slotId: selectedSlot.id }]))}
         onDone={() => select(null)}
       />

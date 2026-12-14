@@ -6,7 +6,7 @@ import { graphemes, LINE_HEIGHT } from "../model/text";
 import type { Board, FrameItem, Item, PaperItem, PhotoFit, PhotoSlot, TextSlot } from "../model/types";
 import { libId } from "@/features/library/types";
 import { getBackground } from "./builtin";
-import { libraryAsset, type LoadedAsset } from "./library";
+import { libraryAsset, type LoadedAsset, backgroundFit } from "./library";
 import { edgePoints } from "./paperEdge";
 import { boardPieces, clipPiece } from "../model/linked";
 import { arcAngle, canCurve, fxColor, stylePad, textStyle } from "../model/textStyle";
@@ -61,10 +61,11 @@ export function patternFor(ctx: CanvasRenderingContext2D, id: string, pxPerUnit:
 
 /** ลายจากรูปของร้าน: ปูด้วยขนาดลายที่ตั้งไว้ (หน่วยบอร์ด) · แบบเต็มบอร์ดใช้เป็นลายผืนใหญ่ */
 function libraryPattern(ctx: CanvasRenderingContext2D, lib: LoadedAsset, pxPerUnit: number): CanvasPattern | string {
-  const key = `lib:${lib.asset.id}:${lib.asset.src.length}:${lib.asset.tile ?? 0}@${pxPerUnit.toFixed(3)}`;
+  // รูปที่ดูเป็นภาพผืนเดียวใช้ชิ้นลายใหญ่ (ปูแล้วยังเห็นภาพ) · ลายปูใช้ขนาดที่ร้านตั้ง หรือ 60
+  const units = lib.asset.tile ?? (backgroundFit(lib) === "cover" ? 300 : 60);
+  const key = `lib:${lib.asset.id}:${lib.asset.src.length}:${units}@${pxPerUnit.toFixed(3)}`;
   const hit = patternCache.get(key);
   if (hit) return hit;
-  const units = lib.asset.mode === "cover" ? 300 : (lib.asset.tile ?? 60);
   const p = ctx.createPattern(lib.img, "repeat");
   if (!p) return "#FFF4E3";
   p.setTransform(new DOMMatrix().scale(units / lib.img.naturalWidth));
@@ -73,9 +74,9 @@ function libraryPattern(ctx: CanvasRenderingContext2D, lib: LoadedAsset, pxPerUn
   return p;
 }
 
-/** พื้นหลังทั้งบอร์ดแบบเต็มบอร์ด (cover): ครอบตัดให้เต็มบอร์ด */
-function drawCoverBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
-  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+/** พื้นหลังทั้งบอร์ดแบบเต็มบอร์ด (cover): ครอบตัดให้เต็มบอร์ด · scale > 1 = ซูมเข้าจากกลางบอร์ด */
+function drawCoverBackground(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number, scale: number) {
+  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight) * scale;
   const dw = img.naturalWidth * k;
   const dh = img.naturalHeight * k;
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
@@ -107,10 +108,10 @@ function drawEmptyCell(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.fill();
 }
 
-function drawCell(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, photoId: string | null, fit: PhotoFit, o: DrawOptions) {
+function drawCell(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, photoId: string | null, fit: PhotoFit, o: DrawOptions, square = false) {
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.03);
+  ctx.roundRect(x, y, w, h, square ? 0 : Math.min(w, h) * 0.03);
   ctx.clip();
   const img = photoId ? o.photos.get(photoId) : undefined;
   if (img) drawPhotoCover(ctx, img, x, y, w, h, fit);
@@ -118,8 +119,8 @@ function drawCell(ctx: CanvasRenderingContext2D, x: number, y: number, w: number
   ctx.restore();
 }
 
-function drawSlot(ctx: CanvasRenderingContext2D, s: PhotoSlot, o: DrawOptions) {
-  drawCell(ctx, s.x, s.y, s.w, s.h, s.photoId, s.fit, o);
+function drawSlot(ctx: CanvasRenderingContext2D, s: PhotoSlot, o: DrawOptions, square: boolean) {
+  drawCell(ctx, s.x, s.y, s.w, s.h, s.photoId, s.fit, o, square);
 }
 
 function drawTextSlot(ctx: CanvasRenderingContext2D, t: TextSlot, o: DrawOptions) {
@@ -403,12 +404,18 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, o: DrawOp
   ctx.rect(0, 0, w, h);
   ctx.clip();
   const bgLib = libId(board.background) ? libraryAsset(libId(board.background)!) : undefined;
-  if (bgLib?.asset.mode === "cover") drawCoverBackground(ctx, bgLib.img, w, h);
+  const scale = board.bgScale ?? 1;
+  if (bgLib && (board.bgFit ?? backgroundFit(bgLib)) === "cover") drawCoverBackground(ctx, bgLib.img, w, h, scale);
   else {
-    ctx.fillStyle = patternFor(ctx, board.background, o.pxPerUnit);
-    ctx.fillRect(0, 0, w, h);
+    // ปูลายจากกลางบอร์ด: ย่อ/ขยายแล้วลายไม่ไหลไปมุมเดียว
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = patternFor(ctx, board.background, o.pxPerUnit * scale);
+    ctx.fillRect(-w / 2 / scale, -h / 2 / scale, w / scale, h / scale);
+    ctx.restore();
   }
-  board.slots.forEach((s) => drawSlot(ctx, s, o));
+  board.slots.forEach((s) => drawSlot(ctx, s, o, board.slotCorner === "square"));
   board.texts.forEach((t) => drawTextSlot(ctx, t, o));
   // แบบตัดแบ่ง: แต่ละชิ้นแสดงเฉพาะในใบของตัวเอง · ถึงเส้นตัดแล้วหายไปเลย (รวมตอนลาก/เลือกอยู่)
   const pieces = board.cuts.length ? boardPieces(board) : [];

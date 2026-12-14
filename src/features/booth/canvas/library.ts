@@ -1,4 +1,5 @@
 import type { LibraryAsset } from "@/features/library/types";
+import { looksTileable } from "@/features/library/imageOps";
 
 /**
  * ของตกแต่งของร้านที่โหลดภาพแล้ว (ใช้ร่วมกันระหว่างการวาดบอร์ด รูปย่อ และการส่งออก)
@@ -46,4 +47,24 @@ export async function loadLibrary(assets: LibraryAsset[]): Promise<boolean> {
     }),
   );
   return changed;
+}
+
+const guesses = new Map<string, "tile" | "cover">();
+
+/** แบบตั้งต้นของพื้นหลัง: ที่ร้านตั้งไว้ (รูปเก่า) หรือเดาจากขอบรูปว่าปูต่อกันเนียนไหม (จำผลไว้) */
+export function backgroundFit(lib: LoadedAsset): "tile" | "cover" {
+  if (lib.asset.mode) return lib.asset.mode;
+  const key = `${lib.asset.id}:${lib.asset.src.length}`;
+  let g = guesses.get(key);
+  if (!g) {
+    const c = document.createElement("canvas");
+    c.width = Math.min(256, lib.img.naturalWidth);
+    c.height = Math.min(256, lib.img.naturalHeight);
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return "cover";
+    ctx.drawImage(lib.img, 0, 0, c.width, c.height);
+    g = looksTileable(ctx.getImageData(0, 0, c.width, c.height)) ? "tile" : "cover";
+    guesses.set(key, g);
+  }
+  return g;
 }

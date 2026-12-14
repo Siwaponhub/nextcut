@@ -602,8 +602,6 @@ function EditDialog({
 }) {
   const [name, setName] = useState(asset.name);
   const [category, setCategory] = useState(asset.category);
-  const [mode, setMode] = useState(asset.mode ?? "tile");
-  const [tile, setTile] = useState(asset.tile ?? 60);
   const [asBoard, setAsBoard] = useState(asset.asBoard !== false);
   const [asPaper, setAsPaper] = useState(!!asset.asPaper);
   const [edge, setEdge] = useState(asset.edge ?? "torn");
@@ -620,7 +618,7 @@ function EditDialog({
           onSave({
             name: name.trim().slice(0, 40) || asset.name,
             category: category.trim().slice(0, 30) || asset.category,
-            ...(bg ? { mode, tile, asBoard, asPaper: mode === "tile" && asPaper, edge } : {}),
+            ...(bg ? { asBoard, asPaper, edge } : {}),
           });
         }}
       >
@@ -651,31 +649,15 @@ function EditDialog({
         </label>
         {bg && (
           <>
-            <div className={s.chips}>
-              <button type="button" className={s.chip} aria-pressed={mode === "tile"} onClick={() => setMode("tile")}>
-                ปูลาย
-              </button>
-              <button type="button" className={s.chip} aria-pressed={mode === "cover"} onClick={() => setMode("cover")}>
-                เต็มบอร์ด
-              </button>
-            </div>
-            {mode === "tile" && (
-              <label className={s.fieldInline}>
-                ขนาดลาย {tile}
-                <input type="range" min={20} max={200} value={tile} onChange={(e) => setTile(Number(e.target.value))} />
-              </label>
-            )}
             <label className={s.fieldInline}>
               <input type="checkbox" checked={asBoard} onChange={(e) => setAsBoard(e.target.checked)} />
               ใช้เป็นพื้นหลังทั้งบอร์ด
             </label>
-            {mode === "tile" && (
-              <label className={s.fieldInline}>
-                <input type="checkbox" checked={asPaper} onChange={(e) => setAsPaper(e.target.checked)} />
-                ใช้เป็นกระดาษแปะ
-              </label>
-            )}
-            {mode === "tile" && asPaper && (
+            <label className={s.fieldInline}>
+              <input type="checkbox" checked={asPaper} onChange={(e) => setAsPaper(e.target.checked)} />
+              ใช้เป็นกระดาษแปะ
+            </label>
+            {asPaper && (
               <div className={s.chips} aria-label="ขอบเริ่มต้นของกระดาษแปะ">
                 {(
                   [
