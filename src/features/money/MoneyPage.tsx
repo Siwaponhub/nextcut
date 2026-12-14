@@ -126,7 +126,7 @@ export function MoneyPage() {
       ) : tab === "expenses" ? (
         <ExpensesTab />
       ) : (
-        <SummaryTab />
+        <SummaryTab products={products} />
       )}
       {askDialog}
     </main>

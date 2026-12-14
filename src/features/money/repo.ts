@@ -214,7 +214,7 @@ export async function setUnitCost(id: string, unitCost: number): Promise<void> {
   });
 }
 
-/** ปรับยอดสต็อกมือ (พนักงานทำได้): บันทึกส่วนต่างไว้คิดเป็นของเสียในรายงาน */
+/** ปรับยอดสต็อกมือ (พนักงานทำได้): บันทึกส่วนต่างเป็นประวัติ ไม่คิดในกำไร */
 export async function adjustStock(p: Product, newQty: number, reason: string): Promise<void> {
   if (p.qty === null) return;
   const delta = newQty - p.qty;
@@ -299,6 +299,36 @@ export async function deleteOrder(lines: Sale[], all: Product[]): Promise<void> 
   await b.commit();
 }
 
+/** แก้จำนวน/ราคาของรายการขาย: กฎห้าม update จึงลบแล้วสร้างใหม่ (เวลาเดิม ต้นทุนจึงเท่าเดิม) · สต็อกปรับตามส่วนต่าง */
+export async function replaceSale(s: Sale, qty: number, price: number, all: Product[]): Promise<void> {
+  const db = firestore();
+  const b = writeBatch(db);
+  const { id, ...data } = s;
+  b.delete(doc(db, "shopSales", id));
+  b.set(doc(col("shopSales")), { ...data, qty, price });
+  const own = all.find((x) => x.id === s.productId);
+  applyDeltas(b, stockDeltas({ id: s.productId, qty: own ? own.qty : null }, s.parts, qty - s.qty), all);
+  await b.commit();
+}
+
+/** แก้รายการปรับยอด (เจ้าของ): สต็อกปรับตามส่วนต่าง */
+export async function updateAdjustment(a: Adjustment, delta: number, reason: string, all: Product[]): Promise<void> {
+  const db = firestore();
+  const b = writeBatch(db);
+  b.update(doc(db, "shopAdjustments", a.id), { delta, reason });
+  applyDeltas(b, [{ id: a.productId, delta: delta - a.delta }], all);
+  await b.commit();
+}
+
+/** ลบรายการปรับยอด (เจ้าของ): สต็อกกลับเป็นก่อนปรับ */
+export async function deleteAdjustment(a: Adjustment, all: Product[]): Promise<void> {
+  const db = firestore();
+  const b = writeBatch(db);
+  b.delete(doc(db, "shopAdjustments", a.id));
+  applyDeltas(b, [{ id: a.productId, delta: -a.delta }], all);
+  await b.commit();
+}
+
 /** ปรับสต็อกเฉพาะสินค้าที่ยังมีอยู่และนับสต็อก (สินค้าที่ลบไปแล้ว update ไม่ได้) */
 function applyDeltas(b: ReturnType<typeof writeBatch>, deltas: { id: string; delta: number }[], all: Product[]) {
   const sum = new Map<string, number>();
@@ -344,5 +374,6 @@ export async function addExpense(e: Omit<Expense, "id">): Promise<void> {
   await setDoc(doc(col("shopExpenses")), data);
 }
 
+export const updateExpense = (id: string, data: Pick<Expense, "name" | "amount" | "day">) => updateDoc(doc(col("shopExpenses"), id), { ...data });
 export const stopExpense = (id: string, until: string) => updateDoc(doc(col("shopExpenses"), id), { until });
 export const deleteExpense = (id: string) => deleteDoc(doc(col("shopExpenses"), id));

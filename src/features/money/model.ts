@@ -73,7 +73,7 @@ export interface Expense {
   until?: string;
 }
 
-/** ปรับยอดสต็อกมือ (ของเสีย/สูญหาย/นับแล้วไม่ตรง) · delta ติดลบ = ของหาย */
+/** ปรับยอดสต็อกมือ (ของเสีย/สูญหาย/นับแล้วไม่ตรง) · delta ติดลบ = ของหาย · เป็นประวัติอย่างเดียว ไม่คิดในกำไร */
 export interface Adjustment {
   id: string;
   productId: string;
@@ -169,15 +169,12 @@ export interface DayRow {
   cost: number;
   /** ค่าใช้จ่ายของวัน (รวมส่วนเฉลี่ยของรายการประจำเดือน) */
   expense: number;
-  /** ของเสีย/สูญหายจากการปรับยอด */
-  loss: number;
   profit: number;
 }
 
 export interface Ledger {
   sales: Sale[];
   expenses: Expense[];
-  adjustments: Adjustment[];
   costs: CostMap;
 }
 
@@ -189,7 +186,7 @@ export function expenseOnDay(e: Expense, day: string): number {
 }
 
 export function summarizeDays(days: string[], l: Ledger): DayRow[] {
-  const rows = new Map<string, DayRow>(days.map((d) => [d, { day: d, sold: 0, revenue: 0, cost: 0, expense: 0, loss: 0, profit: 0 }]));
+  const rows = new Map<string, DayRow>(days.map((d) => [d, { day: d, sold: 0, revenue: 0, cost: 0, expense: 0, profit: 0 }]));
   for (const s of l.sales) {
     const r = rows.get(s.day);
     if (!r) continue;
@@ -197,36 +194,37 @@ export function summarizeDays(days: string[], l: Ledger): DayRow[] {
     r.revenue += s.qty * s.price;
     r.cost += s.qty * unitCostWithParts(s.productId, s.parts, l.costs, s.at);
   }
-  for (const a of l.adjustments) {
-    const r = rows.get(a.day);
-    // นับเฉพาะของหาย: เจอของเพิ่มตอนนับ (delta บวก) ไม่นับเป็นกำไรเกิน
-    if (r) r.loss += Math.max(0, -a.delta) * costAt(l.costs[a.productId], a.at);
-  }
   for (const r of rows.values()) {
     for (const e of l.expenses) r.expense += expenseOnDay(e, r.day);
     r.revenue = round2(r.revenue);
     r.cost = round2(r.cost);
     r.expense = round2(r.expense);
-    r.loss = round2(r.loss);
-    r.profit = round2(r.revenue - r.cost - r.expense - r.loss);
+    r.profit = round2(r.revenue - r.cost - r.expense);
   }
   return days.map((d) => rows.get(d)!);
 }
 
+/** รายการดิบของวันหนึ่ง (ที่มาของตัวเลขในสรุป) · ค่าใช้จ่ายรายเดือนติดมาทุกวันที่ถูกเฉลี่ย */
+export function dayEntries(l: Ledger & { adjustments: Adjustment[] }, day: string) {
+  return {
+    sales: l.sales.filter((x) => x.day === day).sort((a, b) => b.at - a.at),
+    expenses: l.expenses.filter((e) => expenseOnDay(e, day) > 0),
+    adjustments: l.adjustments.filter((a) => a.day === day).sort((a, b) => b.at - a.at),
+  };
+}
+
 export function totalOf(rows: DayRow[]): DayRow {
-  const t: DayRow = { day: "", sold: 0, revenue: 0, cost: 0, expense: 0, loss: 0, profit: 0 };
+  const t: DayRow = { day: "", sold: 0, revenue: 0, cost: 0, expense: 0, profit: 0 };
   for (const r of rows) {
     t.sold += r.sold;
     t.revenue += r.revenue;
     t.cost += r.cost;
     t.expense += r.expense;
-    t.loss += r.loss;
   }
   t.revenue = round2(t.revenue);
   t.cost = round2(t.cost);
   t.expense = round2(t.expense);
-  t.loss = round2(t.loss);
-  t.profit = round2(t.revenue - t.cost - t.expense - t.loss);
+  t.profit = round2(t.revenue - t.cost - t.expense);
   return t;
 }
 

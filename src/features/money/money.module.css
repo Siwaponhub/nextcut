@@ -133,25 +133,36 @@
   font-size: 26px !important;
   font-weight: 700;
 }
-.total {
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 12px;
+  border-radius: 18px;
+  border: 2px solid var(--a-line);
+  background: var(--a-surface);
   text-align: center;
-  font-size: 22px;
-  font-weight: 700;
 }
-.sum {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px;
-}
-.sum .stat b {
-  font-size: 20px;
+.hero b {
+  font-size: 34px;
   font-variant-numeric: tabular-nums;
 }
-.profit b {
-  color: #1a7a3c;
+.heroToday {
+  font-size: 14px;
+  font-weight: 600;
 }
-.loss b {
-  color: #b3261e;
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rowBtn {
+  width: 100%;
+  font: inherit;
+  color: var(--a-ink);
+  text-align: left;
+  cursor: pointer;
 }
 .bars {
   display: flex;
@@ -171,6 +182,14 @@
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.barCol:disabled {
+  cursor: default;
 }
 .bar {
   width: 100%;
@@ -191,6 +210,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 10px;
   font-weight: 600;
 }
@@ -449,4 +469,9 @@
   background: #e3f6e8;
   color: #1a5a2c;
   font-weight: 600;
+}
+button.cartRow {
+  border: 0;
+  border-bottom: 1px dashed var(--a-line);
+  background: none;
 }

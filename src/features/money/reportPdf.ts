@@ -1,10 +1,9 @@
-import { baht, byProduct, daysBetween, expensesInRange, summarizeDays, thaiDay, totalOf, type Adjustment, type CostMap, type Expense, type Sale } from "./model";
+import { baht, byProduct, daysBetween, expensesInRange, summarizeDays, thaiDay, totalOf, type CostMap, type Expense, type Sale } from "./model";
 
 export interface ReportInput {
   from: string;
   to: string;
   sales: Sale[];
-  adjustments: Adjustment[];
   expenses: Expense[];
   costs: CostMap;
   /** เวลาออกรายงาน (ms) */
@@ -38,7 +37,7 @@ export async function buildReportPdf(r: ReportInput): Promise<File> {
   const total = totalOf(rows);
   const products = byProduct(r.sales, r.costs);
   const expenses = expensesInRange(r.expenses, days);
-  const active = rows.filter((x) => x.sold > 0 || x.revenue > 0 || x.expense > 0 || x.loss > 0 || x.cost > 0);
+  const active = rows.filter((x) => x.sold > 0 || x.revenue > 0 || x.expense > 0 || x.cost > 0);
 
   const pages: HTMLCanvasElement[] = [];
   let ctx!: CanvasRenderingContext2D;
@@ -129,12 +128,11 @@ export async function buildReportPdf(r: ReportInput): Promise<File> {
   text(`ออกรายงาน ${at}`, M, y + 24, 20, { color: INK2 });
   y += 48;
 
-  // ---- ตัวเลขรวม (3 × 2 ช่อง)
+  // ---- ตัวเลขรวม (3 × 2)
   const cells: [string, string, string?][] = [
     ["รายรับ", baht(total.revenue)],
     ["ต้นทุนของที่ขาย", baht(total.cost)],
     ["ค่าใช้จ่าย", baht(total.expense)],
-    ["ของเสีย/สูญหาย", baht(total.loss)],
     ["ขาย (ชิ้น)", String(total.sold)],
     ["กำไร", baht(total.profit), total.profit < 0 ? RED : GREEN],
   ];
@@ -143,8 +141,8 @@ export async function buildReportPdf(r: ReportInput): Promise<File> {
   cells.forEach(([label, value, color], i) => {
     const cx = M + (i % 3) * (cw + 20);
     const cy = y + Math.floor(i / 3) * (ch + 20);
-    ctx.fillStyle = i === 5 ? "#fff3e6" : "#fffaf5";
-    ctx.strokeStyle = i === 5 ? ORANGE : LINE;
+    ctx.fillStyle = i === 4 ? "#fff3e6" : "#fffaf5";
+    ctx.strokeStyle = i === 4 ? ORANGE : LINE;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(cx, cy, cw, ch, 18);
@@ -192,16 +190,15 @@ export async function buildReportPdf(r: ReportInput): Promise<File> {
     const inner = W - 2 * M;
     table(
       [
-        { title: "วันที่", w: inner * 0.22 },
+        { title: "วันที่", w: inner * 0.34 },
         { title: "ชิ้น", w: inner * 0.08, align: "right" },
         { title: "รายรับ", w: inner * 0.15, align: "right" },
         { title: "ต้นทุน", w: inner * 0.14, align: "right" },
         { title: "ค่าใช้จ่าย", w: inner * 0.14, align: "right" },
-        { title: "ของเสีย", w: inner * 0.12, align: "right" },
         { title: "กำไร", w: inner * 0.15, align: "right" },
       ],
-      active.map((x) => [thaiDay(x.day), String(x.sold), baht(x.revenue), baht(x.cost), baht(x.expense), baht(x.loss), { ...money(x.profit), bold: true }]),
-      ["รวม", String(total.sold), baht(total.revenue), baht(total.cost), baht(total.expense), baht(total.loss), baht(total.profit)],
+      active.map((x) => [thaiDay(x.day), String(x.sold), baht(x.revenue), baht(x.cost), baht(x.expense), { ...money(x.profit), bold: true }]),
+      ["รวม", String(total.sold), baht(total.revenue), baht(total.cost), baht(total.expense), baht(total.profit)],
     );
   }
 

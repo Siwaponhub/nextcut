@@ -113,7 +113,7 @@ function Shell({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-/** ปรับยอดมือ (นับของจริงแล้วไม่ตรง / ของเสีย): บันทึกส่วนต่างไว้คิดเป็นของเสียในรายงาน */
+/** ปรับยอดมือ (นับของจริงแล้วไม่ตรง / ของเสีย): บันทึกส่วนต่างเป็นประวัติ ไม่คิดในกำไร */
 function AdjustDialog({ product, onClose }: { product: Product; onClose: () => void }) {
   const [qty, setQty] = useState(String(product.qty ?? 0));
   const [reason, setReason] = useState("นับสต็อกใหม่");
@@ -319,7 +319,7 @@ function ProductDialog({ product, products, cost, partCosts, onClose, onSaved }:
       {!isNew && tracked && (
         <>
           <label className={s.field}>
-            จำนวนคงเหลือ ({unit || "หน่วย"}) · แก้ตรงๆ ไม่นับเป็นของเสีย
+            จำนวนคงเหลือ ({unit || "หน่วย"}) · แก้ตรงๆ ไม่มีประวัติปรับยอด
             <input inputMode="decimal" value={qtyEdit} onChange={(e) => setQtyEdit(e.target.value)} />
           </label>
           <label className={s.field}>

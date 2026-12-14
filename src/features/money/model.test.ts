@@ -3,6 +3,7 @@ import {
   baht,
   bangkokDay,
   blendCost,
+  dayEntries,
   byProduct,
   cleanNumber,
   costAt,
@@ -31,7 +32,6 @@ import {
   totalOf,
   unitCostOf,
   unitCostWithParts,
-  type Adjustment,
   type Expense,
   type Product,
   type Sale,
@@ -103,20 +103,18 @@ const costs = { print: [{ at: 0, unitCost: 0 }], paper: [{ at: 0, unitCost: 1 },
 const sale = (over: Partial<Sale>): Sale => ({ id: "s", productId: "print", name: "ปริ้น", qty: 1, price: 40, day: "2026-12-01", at: 1 * H, parts: [{ id: "paper", per: 1 }], ...over });
 
 describe("รายงานกำไร", () => {
-  it("วันเดียว: รายรับ − ต้นทุน − ค่าใช้จ่าย − ของเสีย", () => {
+  it("วันเดียว: รายรับ − ต้นทุน − ค่าใช้จ่าย", () => {
     const sales = [sale({ qty: 2 }), sale({ id: "s2", qty: 1, price: 30 })];
     const expenses: Expense[] = [{ id: "e", name: "ค่าไฟ", amount: 20, day: "2026-12-01", monthly: false }];
-    const adjustments: Adjustment[] = [{ id: "a", productId: "paper", name: "กระดาษ", delta: -3, reason: "เสีย", day: "2026-12-01", at: 2 * H }];
-    const [r] = summarizeDays(["2026-12-01"], { sales, expenses, adjustments, costs });
+    const [r] = summarizeDays(["2026-12-01"], { sales, expenses, costs });
     expect(r.sold).toBe(3);
     expect(r.revenue).toBe(110);
     expect(r.cost).toBe(3);
     expect(r.expense).toBe(20);
-    expect(r.loss).toBe(3);
-    expect(r.profit).toBe(84);
+    expect(r.profit).toBe(87);
   });
   it("ต้นทุนใช้ราคา ณ เวลาที่ขาย (ราคากระดาษขึ้นทีหลังไม่กระทบ)", () => {
-    const rows = summarizeDays(["2026-12-01"], { sales: [sale({ at: 1 * H }), sale({ id: "s2", at: 6 * H })], expenses: [], adjustments: [], costs });
+    const rows = summarizeDays(["2026-12-01"], { sales: [sale({ at: 1 * H }), sale({ id: "s2", at: 6 * H })], expenses: [], costs });
     expect(rows[0].cost).toBe(3);
   });
   it("ค่าใช้จ่ายประจำเดือนหารตามวัน และหยุดได้", () => {
@@ -129,7 +127,7 @@ describe("รายงานกำไร", () => {
   });
   it("รวมทั้งเดือน และแยกตามสินค้า", () => {
     const sales = [sale({ day: "2026-12-01" }), sale({ id: "s2", day: "2026-12-02", qty: 3 })];
-    const rows = summarizeDays(daysOfMonth("2026-12"), { sales, expenses: [], adjustments: [], costs });
+    const rows = summarizeDays(daysOfMonth("2026-12"), { sales, expenses: [], costs });
     const t = totalOf(rows);
     expect(t.sold).toBe(4);
     expect(t.revenue).toBe(160);
@@ -138,7 +136,7 @@ describe("รายงานกำไร", () => {
     expect(p).toEqual([{ productId: "print", name: "ปริ้น", qty: 4, revenue: 160, profit: 156 }]);
   });
   it("รายการขายนอกช่วงวันไม่นับ", () => {
-    const [r] = summarizeDays(["2026-12-01"], { sales: [sale({ day: "2026-11-30" })], expenses: [], adjustments: [], costs });
+    const [r] = summarizeDays(["2026-12-01"], { sales: [sale({ day: "2026-11-30" })], expenses: [], costs });
     expect(r.revenue).toBe(0);
   });
 });
@@ -200,15 +198,6 @@ describe("group tier pricing", () => {
     expect(changeDue(118, 200)).toBe(82);
     expect(changeDue(118, 100)).toBeNull();
     expect(changeDue(118, null)).toBeNull();
-  });
-});
-
-describe("ปรับยอดสต็อกแบบบวก", () => {
-  it("เจอของเพิ่มตอนนับ ไม่นับเป็นกำไร (ไม่ติดลบใน loss)", () => {
-    const adjustments: Adjustment[] = [{ id: "a", productId: "paper", name: "กระดาษ", delta: 5, reason: "นับสต็อกใหม่", day: "2026-12-01", at: 2 * H }];
-    const [r] = summarizeDays(["2026-12-01"], { sales: [], expenses: [], adjustments, costs });
-    expect(r.loss).toBe(0);
-    expect(r.profit).toBe(0);
   });
 });
 
@@ -276,7 +265,26 @@ describe("รายงานช่วงวัน", () => {
     expect(expensesInRange(ex, daysBetween("2026-12-01", "2026-12-07"))).toEqual([{ name: "ค่าเช่า", monthly: true, amount: 700 }]);
   });
   it("ขาย(ชิ้น) ไม่นับวัสดุราคา 0", () => {
-    const [r] = summarizeDays(["2026-12-01"], { sales: [sale({ qty: 2 }), sale({ id: "m", qty: 3, price: 0 })], expenses: [], adjustments: [], costs });
+    const [r] = summarizeDays(["2026-12-01"], { sales: [sale({ qty: 2 }), sale({ id: "m", qty: 3, price: 0 })], expenses: [], costs });
     expect(r.sold).toBe(2);
+  });
+});
+
+describe("dayEntries", () => {
+  it("เอารายการของวันนั้น + ค่าใช้จ่ายรายเดือนที่เฉลี่ยมาถึง", () => {
+    const got = dayEntries(
+      {
+        sales: [],
+        costs: {},
+        adjustments: [{ id: "a", productId: "p", name: "พวงกุญแจ", delta: -2, reason: "นับสต็อกใหม่", day: "2026-12-05", at: 1 }],
+        expenses: [
+          { id: "rent", name: "ค่าเช่า", amount: 3100, day: "2026-12-01", monthly: true },
+          { id: "other", name: "ค่าไฟ", amount: 100, day: "2026-12-04", monthly: false },
+        ],
+      },
+      "2026-12-05",
+    );
+    expect(got.expenses.map((e) => e.id)).toEqual(["rent"]);
+    expect(got.adjustments.map((a) => a.id)).toEqual(["a"]);
   });
 });
