@@ -123,9 +123,15 @@ export function SessionGate({ token, children }: { token: string; children: Reac
     claiming.current = true;
     setClaimBusy(true);
     try {
-      await claimSession(token, uid, guestName);
+      const ok = await claimSession(token, uid, guestName);
       // อ่านผลจาก server ทันที ไม่รอ realtime (จองสำเร็จ → เข้าแต่ง · โดนจองไปก่อน → แจ้งว่าใช้กับเครื่องอื่นแล้ว)
-      setRecord(await fetchSession(token));
+      const rec = await fetchSession(token);
+      setRecord(rec);
+      // กฎปฏิเสธทั้งที่ยังไม่มีใครจอง (เช่นกฎที่ Publish ไว้ไม่ตรงกับแอป): ถ้าไม่แจ้ง จะวนกลับหน้ากรอกชื่อเงียบ ๆ
+      if (!ok && sessionAccess(rec, uid, Date.now()).kind === "claim") {
+        console.warn("claimSession: permission-denied ทั้งที่ session ยังว่าง · ตรวจ firestore.rules ที่ Publish ไว้");
+        setError("เริ่มไม่สำเร็จ ระบบไม่ยอมให้จองเครื่องนี้ กรุณาเรียกพนักงาน");
+      }
     } catch (e) {
       setError(describeError(e));
     } finally {
