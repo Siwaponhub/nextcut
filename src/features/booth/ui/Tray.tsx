@@ -7,6 +7,8 @@ import type { Item } from "../model/types";
 import { ItemThumb } from "./ItemThumb";
 import { entryIndex, type TrayEntry, type TrayTab, tabCover } from "./trayCatalog";
 import { Icon } from "./icons";
+import { LibraryLoading } from "./LibraryLoading";
+import type { LibraryLoad } from "@/features/library/useLibrary";
 import s from "./panel.module.css";
 
 const EMPTY_PHOTOS: PhotoMap = new Map();
@@ -37,7 +39,10 @@ export function Tray({
   onTab,
   scrollTop,
   onScrollTop,
+  load,
 }: {
+  /** สถานะโหลดคลังของร้าน */
+  load?: LibraryLoad;
   /** แท็บที่เปิดอยู่ (ให้แอปจำไว้ตอนถาดปิด/เปิดใหม่) · null = แท็บแรก */
   tab?: string | null;
   onTab?: (id: string) => void;
@@ -106,6 +111,7 @@ export function Tray({
         )}
       </div>
 
+      {load && <LibraryLoading load={load} />}
       <div className={s.recentRow}>
         <span className={s.recentIcon} aria-label="ใช้ล่าสุด" title="ใช้ล่าสุด" role="img">
           <Icon name="clock" size={20} />

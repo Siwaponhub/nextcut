@@ -1,4 +1,5 @@
-import type { LibraryAsset } from "@/features/library/types";
+import { libId, type LibraryAsset } from "@/features/library/types";
+import type { Board } from "../model/types";
 import { looksTileable } from "@/features/library/imageOps";
 
 /**
@@ -15,7 +16,7 @@ const registry = new Map<string, LoadedAsset>();
 export const libraryAsset = (id: string) => registry.get(id);
 
 /** โหลดภาพของคลัง (ข้ามตัวที่โหลดแล้วและ src เดิม) คืน true ถ้ามีการเปลี่ยนแปลง */
-export async function loadLibrary(assets: LibraryAsset[]): Promise<boolean> {
+export async function loadLibrary(assets: LibraryAsset[], onEach?: () => void): Promise<boolean> {
   let changed = false;
   const ids = new Set(assets.map((a) => a.id));
   for (const id of [...registry.keys()]) {
@@ -44,6 +45,7 @@ export async function loadLibrary(assets: LibraryAsset[]): Promise<boolean> {
       } catch {
         // ภาพเสีย: ข้าม
       }
+      onEach?.();
     }),
   );
   return changed;
@@ -67,4 +69,13 @@ export function backgroundFit(lib: LoadedAsset): "tile" | "cover" {
     guesses.set(key, g);
   }
   return g;
+}
+
+/** บอร์ดใช้ของร้านชิ้นที่ยังไม่ได้โหลดภาพไหม (พื้นหลัง · สติ๊กเกอร์ · กระดาษ) */
+export function usesUnloaded(board: Board): boolean {
+  const ids = [board.background, ...board.items.map((it) => (it.kind === "sticker" ? it.assetId : it.kind === "paper" ? it.bgId : ""))];
+  return ids.some((id) => {
+    const lid = libId(id);
+    return !!lid && !registry.has(lid);
+  });
 }

@@ -60,7 +60,7 @@ import { Tray } from "./ui/Tray";
 import { buildTrayTabs, pushRecent, readRecent, type TrayEntry } from "./ui/trayCatalog";
 import { useLibrary } from "@/features/library/useLibrary";
 import { libId } from "@/features/library/types";
-import { backgroundFit, libraryAsset } from "./canvas/library";
+import { backgroundFit, libraryAsset, usesUnloaded } from "./canvas/library";
 import { useBoothSession } from "./session";
 import s from "./booth.module.css";
 import p from "./ui/panel.module.css";
@@ -131,6 +131,8 @@ export default function BoothApp() {
   const trayScroll = useRef(0);
   /** หน้าต่างยืนยัน "จบ" (หน้าเสร็จ) */
   const [finishAsk, setFinishAsk] = useState(false);
+  /** ถามก่อนส่งให้ร้าน (กันกดพลาด) */
+  const [sendAsk, setSendAsk] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [restored, setRestored] = useState(false);
@@ -293,6 +295,8 @@ export default function BoothApp() {
     board.slots.filter((sl) => sl.photoId).length +
     board.items.reduce((n, it) => n + (isFrame(it) ? it.photos.filter(Boolean).length : 0), 0);
   const capacity = photoCapacity(board);
+  // บอร์ดใช้ของร้านที่ยังโหลดไม่เสร็จ: ส่ง/เซฟตอนนี้จะได้รูปไม่ครบ
+  const waiting = library.load.loading && usesUnloaded(board);
 
   /** สวิตช์เชื่อม/แยก · แยก -> เชื่อม ตอนรูปแต่ละใบไม่เหมือนกัน: ถามใบต้นแบบก่อน */
   const toggleLink = async () => {
@@ -698,8 +702,8 @@ export default function BoothApp() {
             // 3 ระดับ: ปุ่มหลักเต็มแถว → แต่งต่อ/โหลดลงเครื่อง → จบ (ปุ่มโปร่ง)
             <div className={s.doneBtns}>
               {retry ? (
-                <button type="button" className={`${s.btn} ${s.primary} ${s.doneMain}`} onClick={() => void submitDesign()}>
-                  <DoneIcon name="send" /> ส่งอีกครั้ง
+                <button type="button" className={`${s.btn} ${s.primary} ${s.doneMain}`} onClick={() => void submitDesign()} disabled={waiting}>
+                  <DoneIcon name="send" /> {waiting ? "รอโหลด…" : "ส่งอีกครั้ง"}
                 </button>
               ) : canNext ? (
                 <button type="button" className={`${s.btn} ${s.primary} ${s.doneMain}`} onClick={nextDesign} disabled={send === "sending"}>
@@ -714,8 +718,8 @@ export default function BoothApp() {
                 <button type="button" className={`${s.btn} ${s.doneSub}`} onClick={() => setStep("edit")}>
                   <DoneIcon name="pencil" /> แต่งต่อ
                 </button>
-                <button type="button" className={`${s.btn} ${s.doneSub}`} onClick={() => save(true)} disabled={saving}>
-                  <DoneIcon name="download" /> {saving ? "กำลังเซฟ…" : "โหลดลงเครื่อง"}
+                <button type="button" className={`${s.btn} ${s.doneSub}`} onClick={() => save(true)} disabled={saving || waiting}>
+                  <DoneIcon name="download" /> {saving ? "กำลังเซฟ…" : waiting ? "รอโหลด…" : "โหลดลงเครื่อง"}
                 </button>
               </div>
               {(canNext || retry) && (
@@ -785,6 +789,14 @@ export default function BoothApp() {
     />
   );
 
+  const sentBefore = !!designs.find((d) => d.id === designId)?.sentAt;
+  const sendNote = sentBefore
+    ? "แก้แบบที่ส่งไปแล้ว · ไม่นับเป็นแบบใหม่"
+    : quotaLeftNow === 0
+      ? `ครบ ${session.plan.designQuota} แบบแล้ว · อยากทำเพิ่มแจ้งพนักงาน`
+      : session.plan.designQuota === null
+        ? "ส่งแล้วยังกลับมาแก้ได้"
+        : `นับเป็นแบบที่ ${session.designsDone + 1} จาก ${session.plan.designQuota}`;
   const designText = `${designNumber(designs, designId)}${session.plan.designQuota !== null ? `/${session.plan.designQuota}` : ""}`;
   const frameCell = selected && frameTarget?.id === selected.id ? frameTarget.cell : null;
   const frameTabs =
@@ -809,6 +821,7 @@ export default function BoothApp() {
         tabs={trayTabs}
         recent={recent}
         revision={library.revision}
+        load={library.load}
         onPick={onTrayPick}
         tab={trayTab}
         onTab={(id) => {
@@ -829,6 +842,7 @@ export default function BoothApp() {
       <BackgroundPicker
         value={board.background}
         shop={library.assets.filter((a) => a.type === "background" && a.asBoard)}
+        load={library.load}
         fit={bgLib ? (board.bgFit ?? backgroundFit(bgLib)) : undefined}
         scale={board.bgScale ?? 1}
         // เปลี่ยนรูปหรือแบบ: ขนาดกลับเป็นค่าตั้งต้น
@@ -1034,11 +1048,11 @@ export default function BoothApp() {
           className={`${s.pillBtn} ${s.primaryPill}`}
           onClick={() => {
             select(null);
-            setStep("done");
-            void submitDesign();
+            setSendAsk(true);
           }}
+          disabled={waiting}
         >
-          เสร็จ
+          {waiting ? "รอโหลด…" : "เสร็จ"}
         </button>
       </header>
 
@@ -1053,6 +1067,23 @@ export default function BoothApp() {
           revision={library.revision}
           onTap={onBoardTap}
         />
+        {waiting && (
+          <div className={s.boardLoading} role="status">
+            {library.load.slow ? (
+              <>
+                <span>เน็ตช้า · ของแต่งยังโหลดไม่เสร็จ</span>
+                <button type="button" className={s.btn} onClick={library.load.retry}>
+                  ลองใหม่
+                </button>
+              </>
+            ) : (
+              <>
+                <PawLoader />
+                <span>กำลังโหลดของแต่ง…</span>
+              </>
+            )}
+          </div>
+        )}
       </section>
 
       <div className={s.side}>
@@ -1068,6 +1099,39 @@ export default function BoothApp() {
         <Showcase board={board} photos={photos} onClose={() => setPreview(false)} />
       )}
       {askDialog}
+      {sendAsk && (
+        <div className={s.scrim} role="alertdialog" aria-modal="true" aria-labelledby="send-title" onClick={() => setSendAsk(false)}>
+          <div className={`${s.dialog} ${s.finishDialog}`} onClick={(e) => e.stopPropagation()}>
+            <CatMascot mood="hi" size={64} animate={false} />
+            <h2 id="send-title" className={s.title}>
+              ส่งแบบนี้ให้ร้านเลยไหม
+            </h2>
+            <p className={s.finishSum}>
+              {sendNote}
+              {capacity > filled && (
+                <>
+                  <br />
+                  <b className={s.finishOwe}>ยังมีช่องว่าง {capacity - filled} ช่อง</b>
+                </>
+              )}
+            </p>
+            <button
+              type="button"
+              className={`${s.btn} ${s.primary}`}
+              onClick={() => {
+                setSendAsk(false);
+                setStep("done");
+                void submitDesign();
+              }}
+            >
+              ส่งให้ร้าน
+            </button>
+            <button type="button" className={s.btn} onClick={() => setSendAsk(false)} autoFocus>
+              แต่งต่อ
+            </button>
+          </div>
+        </div>
+      )}
         {closingDialog}
     </main>
   );

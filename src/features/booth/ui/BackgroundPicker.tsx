@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import type { LibraryAsset } from "@/features/library/types";
 import { BACKGROUNDS } from "../canvas/builtin";
 import { Icon } from "./icons";
+import { LibraryLoading } from "./LibraryLoading";
+import type { LibraryLoad } from "@/features/library/useLibrary";
 import s from "./panel.module.css";
 
 /** ตัวอย่างลายในปุ่มเลือก */
@@ -48,8 +50,11 @@ export function BackgroundPicker({
   onScale,
   onScaleEnd,
   onClose,
+  load,
 }: {
   value: string;
+  /** สถานะโหลดคลังของร้าน */
+  load?: LibraryLoad;
   shop?: LibraryAsset[];
   /** แบบของรูปของร้านที่เลือกอยู่ · ไม่มี = ลายตั้งต้น (ปูลายอย่างเดียว) */
   fit?: "tile" | "cover";
@@ -107,6 +112,7 @@ export function BackgroundPicker({
           +
         </button>
       </div>
+      {load && <LibraryLoading load={load} />}
       <div className={s.trayGrid}>
         {shop.map((a) => (
           // ไม่แสดงชื่อ (ชื่อไฟล์ยาวและไม่สื่ออะไร) · ดูจากรูปเอา · ชื่อยังอยู่ใน aria-label

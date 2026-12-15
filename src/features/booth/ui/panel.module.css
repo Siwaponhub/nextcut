@@ -747,3 +747,43 @@
   box-shadow: 0 6px 16px rgba(74, 43, 55, 0.22);
   animation: sheetUp 0.18s ease-out backwards;
 }
+
+/* ของของร้านยังโหลดอยู่ */
+.libLoad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 4px 0 8px;
+}
+.libSkeleton {
+  flex-basis: 100%;
+  display: flex;
+  gap: 8px;
+}
+.libSkeleton > span {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--b-tile);
+  animation: libPulse 1.2s ease-in-out infinite alternate;
+}
+.libSkeleton > span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.libSkeleton > span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.libSkeleton > span:nth-child(4) {
+  animation-delay: 0.6s;
+}
+@keyframes libPulse {
+  to {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .libSkeleton > span {
+    animation: none;
+  }
+}
